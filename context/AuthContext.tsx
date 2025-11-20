@@ -1,0 +1,196 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { auth, db } from '../firebase';
+import { User, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut as firebaseSignOut } from 'firebase/auth';
+import { doc, getDoc, setDoc, serverTimestamp, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
+
+interface AuthContextType {
+  user: User | null;
+  loading: boolean;
+  userProfile: any | null;
+  profileLoading: boolean;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  createProfile: (username: string) => Promise<void>;
+  sendFriendRequest: (targetUid: string) => Promise<void>;
+  acceptFriendRequest: (fromUid: string) => Promise<void>;
+  declineFriendRequest: (fromUid: string) => Promise<void>;
+  removeFriend: (friendUid: string) => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [userProfile, setUserProfile] = useState<any | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      setUser(u);
+      setLoading(false);
+      setUserProfile(null);
+      if (u) {
+        // Load user profile from Firestore `users/{uid}`
+        setProfileLoading(true);
+        try {
+          const ref = doc(db, 'users', u.uid);
+          const snap = await getDoc(ref);
+          if (snap.exists()) {
+            setUserProfile({ id: snap.id, ...snap.data() });
+          } else {
+            setUserProfile(null);
+          }
+        } catch (e) {
+          console.error('Error loading user profile:', e);
+          setUserProfile(null);
+        } finally {
+          setProfileLoading(false);
+        }
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  const signIn = async (email: string, password: string) => {
+    await signInWithEmailAndPassword(auth, email, password);
+  };
+
+  const signUp = async (email: string, password: string) => {
+    const cred = await createUserWithEmailAndPassword(auth, email, password);
+    // Create an initial user doc in `users` collection (without username yet)
+    try {
+      const u = cred.user;
+      const ref = doc(db, 'users', u.uid);
+      await setDoc(ref, {
+        id: u.uid,
+        email: u.email,
+        username: null,
+        createdAt: serverTimestamp()
+      });
+      // setUserProfile will be populated by onAuthStateChanged listener fetching the doc
+    } catch (e) {
+      console.error('Error creating user profile doc:', e);
+    }
+  };
+
+  const signOut = async () => {
+    await firebaseSignOut(auth);
+  };
+
+  const createProfile = async (username: string) => {
+    if (!user) throw new Error('No authenticated user');
+    const ref = doc(db, 'users', user.uid);
+    setProfileLoading(true);
+    try {
+      await setDoc(ref, {
+        id: user.uid,
+        email: user.email,
+        username,
+        createdAt: serverTimestamp()
+      }, { merge: true });
+      setUserProfile({ id: user.uid, email: user.email, username });
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  const sendFriendRequest = async (targetUid: string) => {
+    if (!user) throw new Error('Not authenticated');
+    if (targetUid === user.uid) throw new Error('Cannot friend yourself');
+
+    // Define the friend objects for sender and receiver
+    const friendRequestForSender = { userId: targetUid, status: 'pending' };
+    const friendRequestForReceiver = { userId: user.uid, status: 'requested' };
+
+    const targetRef = doc(db, 'users', targetUid);
+    const meRef = doc(db, 'users', user.uid);
+
+    // Atomically add the new friend objects to both users' friends array.
+    await updateDoc(targetRef, { friends: arrayUnion(friendRequestForReceiver) });
+    await updateDoc(meRef, { friends: arrayUnion(friendRequestForSender) });
+
+    // Update local profile optimistically
+    setUserProfile((prev: any) => ({
+      ...(prev || {}),
+      friends: [...(prev?.friends || []), friendRequestForSender],
+    }));
+  };
+
+  const acceptFriendRequest = async (fromUid: string) => {
+    if (!user) throw new Error('Not authenticated');
+
+    const myOldFriendObject = { userId: fromUid, status: 'requested' };
+    const myNewFriendObject = { userId: fromUid, status: 'active' };
+
+    const otherOldFriendObject = { userId: user.uid, status: 'pending' };
+    const otherNewFriendObject = { userId: user.uid, status: 'active' };
+
+    const myRef = doc(db, 'users', user.uid);
+    const otherRef = doc(db, 'users', fromUid);
+
+    // To update the status, we remove the old object and add the new one.
+    await updateDoc(myRef, { friends: arrayRemove(myOldFriendObject) });
+    await updateDoc(myRef, { friends: arrayUnion(myNewFriendObject) });
+
+    await updateDoc(otherRef, { friends: arrayRemove(otherOldFriendObject) });
+    await updateDoc(otherRef, { friends: arrayUnion(otherNewFriendObject) });
+
+    // Update local profile
+    setUserProfile((prev: any) => ({
+      ...(prev || {}),
+      friends: (prev?.friends || []).map((f: any) => f.userId === fromUid ? myNewFriendObject : f),
+    }));
+  };
+
+  const declineFriendRequest = async (fromUid: string) => {
+    if (!user) throw new Error('Not authenticated');
+
+    const myFriendObject = { userId: fromUid, status: 'pending' };
+    const otherFriendObject = { userId: user.uid, status: 'requested' };
+
+    const myRef = doc(db, 'users', user.uid);
+    const otherRef = doc(db, 'users', fromUid);
+
+    await updateDoc(myRef, { friends: arrayRemove(myFriendObject) });
+    await updateDoc(otherRef, { friends: arrayRemove(otherFriendObject) });
+    setUserProfile((prev: any) => ({ ...(prev || {}), friends: (prev?.friends || []).filter((f: any) => f.userId !== fromUid) }));
+  };
+
+  const removeFriend = async (friendUid: string) => {
+    if (!user) throw new Error('Not authenticated');
+
+    // The friend object to remove from my 'friends' array
+    const myFriendObject = { userId: friendUid, status: 'active' };
+    // The friend object to remove from the other user's 'friends' array
+    const otherFriendObject = { userId: user.uid, status: 'active' };
+
+    const myRef = doc(db, 'users', user.uid);
+    const otherRef = doc(db, 'users', friendUid);
+
+    // Atomically remove the friend objects from both users' friends array.
+    await updateDoc(myRef, { friends: arrayRemove(myFriendObject) });
+    await updateDoc(otherRef, { friends: arrayRemove(otherFriendObject) });
+
+    // Update local profile optimistically
+    setUserProfile((prev: any) => ({
+      ...(prev || {}),
+      friends: (prev?.friends || []).filter((f: any) => f.userId !== friendUid),
+    }));
+  };
+
+  return (
+    <AuthContext.Provider value={{ user, loading, userProfile, profileLoading, signIn, signUp, signOut, createProfile, sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend }}>
+      {children}
+    </AuthContext.Provider>
+  );
+};
+
+export const useAuth = () => {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  return ctx;
+};
+
+export default AuthContext;

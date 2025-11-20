@@ -1,0 +1,91 @@
+
+export enum GameMode {
+  X01_301 = '301',
+  X01_501 = '501',
+  CRICKET = 'Cricket',
+}
+
+export type CheckoutMode = 'Any' | 'Double';
+export type CricketMode = 'Standard' | 'CutThroat';
+
+export interface Player {
+  id: string;
+  name: string;
+  gamesPlayed: number;
+  gamesWon: number;
+}
+
+export interface Hit {
+  value: number;
+  multiplier: 1 | 2 | 3;
+  isBull: boolean;
+  timestamp: number;
+}
+
+export interface PlayerScore {
+  playerId: string;
+  currentScore: number; // Used for X01 (remaining) and Cricket (accumulated points)
+  cricketMarks: Record<number, number>; // 15-20, 25 (Bull)
+  initialScore: number;
+}
+
+export interface Turn {
+  playerId: string;
+  hits: Hit[];
+  startScore: number; // Snapshot of score before turn (for bust logic)
+}
+
+export interface Match {
+  id: string;
+  date: string;
+  mode: GameMode;
+  checkoutMode?: CheckoutMode; // 'Any' (Single Out) or 'Double'
+  cricketMode?: CricketMode; // 'Standard' (Basic) or 'CutThroat' (Counter)
+  players: PlayerScore[]; // Current state
+  turnStartPlayers: PlayerScore[]; // Snapshot at start of turn (for accurate replay/undo)
+  currentTurnIndex: number; // Round robin index
+  history: Turn[]; // Completed turns
+  currentTurnHits: Hit[]; // Hits in the current active turn
+  winnerId: string | null;
+  isFinished: boolean;
+  
+  // Tournament context (optional)
+  tournamentId?: string;
+  tournamentMatchId?: string;
+}
+
+export interface MatchSummary {
+  id: string;
+  date: string;
+  mode: GameMode;
+  cricketMode?: CricketMode;
+  playerIds: string[];    // IDs of participants
+  winnerId: string;       // ID of winner
+  playerNames: string[];  // Display names
+  winnerName: string;     // Display winner
+  finalScores: { playerId: string; name: string; score: number }[];
+}
+
+// --- Tournament Types ---
+
+export interface TournamentMatch {
+  id: string;
+  player1Id: string;
+  player2Id: string;
+  status: 'pending' | 'active' | 'finished';
+  winnerId: string | null;
+}
+
+export interface Tournament {
+  id: string;
+  status: 'active' | 'finished';
+  mode: GameMode; // All matches in tournament follow this mode
+  checkoutMode?: CheckoutMode;
+  cricketMode?: CricketMode;
+  playerIds: string[];
+  participants?: { id: string; name: string }[]; // Snapshot of player names
+  matches: TournamentMatch[];
+  dateCreated: string;
+  dateFinished?: string;
+  standings?: any[];
+}

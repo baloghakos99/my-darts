@@ -1,0 +1,418 @@
+
+import React, { useState, useEffect, useMemo } from 'react';
+import { useGame } from '../context/GameContext';
+import { useAuth } from '../context/AuthContext';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
+import { Trophy, Swords, History as HistoryIcon, User, Medal } from 'lucide-react';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../firebase';
+import { GameMode } from '../types';
+
+type StatsTab = 'overview' | 'h2h' | 'matches' | 'tournaments';
+
+export const StatsScreen: React.FC = () => {
+  const { matchHistory, tournamentHistory } = useGame();
+  const { userProfile } = useAuth();
+  const [activeTab, setActiveTab] = useState<StatsTab>('overview');
+  const [friendProfiles, setFriendProfiles] = useState<any[]>([]);
+
+  // Head to Head State
+  const [h2hPlayer1, setH2hPlayer1] = useState<string>('');
+  const [h2hPlayer2, setH2hPlayer2] = useState<string>('');
+
+  useEffect(() => {
+    const fetchFriendProfiles = async () => {
+      if (!userProfile?.friends) {
+        setFriendProfiles([]);
+        return;
+      }
+
+      const activeFriends = userProfile.friends.filter((f: any) => f.status === 'active');
+      const uids = activeFriends.map((f: any) => f.userId);
+      const promises = uids.map((uid: string) => getDoc(doc(db, 'users', uid)).then(s => s.exists() ? { id: s.id, ...s.data() } : null));
+      const res = await Promise.all(promises);
+      setFriendProfiles(res.filter(Boolean) as any[]);
+    };
+
+    fetchFriendProfiles();
+  }, [userProfile]);
+
+  const allUsers = useMemo(() => {
+    if (!userProfile) return [];
+    const all = [userProfile, ...friendProfiles];
+    return Array.from(new Map(all.map(p => [p.id, p])).values());
+  }, [userProfile, friendProfiles]);
+
+  const getPlayerName = (id: string) => allUsers.find(u => u.id === id)?.username || 'Unknown';
+
+  // Calculate stats from history for all known users (self + friends)
+  const userStats = useMemo(() => {
+    return allUsers.map(user => {
+      const wins = matchHistory.filter(m => m.winnerId === user.id).length;
+      const games = matchHistory.filter(m => m.playerIds.includes(user.id)).length;
+      return {
+        id: user.id,
+        name: user.username || user.email,
+        wins,
+        games,
+      };
+    }).sort((a, b) => b.wins - a.wins);
+  }, [allUsers, matchHistory]);
+
+  const tournamentStats = useMemo(() => {
+    if (!userProfile) return [];
+    const stats = allUsers.map(user => {
+      let first = 0;
+      let second = 0;
+      let third = 0;
+      const tournamentsPlayed = tournamentHistory.filter(t => t.playerIds.includes(user.id) && t.status === 'finished');
+
+      tournamentsPlayed.forEach(t => {
+        if (t.standings && t.standings.length > 0) {
+          const rankIndex = t.standings.findIndex(s => s.playerId === user.id);
+          if (rankIndex === 0) first++;
+          else if (rankIndex === 1) second++;
+          else if (rankIndex === 2) third++;
+        }
+      });
+
+      return {
+        id: user.id,
+        name: user.username || user.email,
+        tournamentsPlayed: tournamentsPlayed.length,
+        podiums: { first, second, third }
+      };
+    });
+
+    const currentUserStats = stats.find(s => s.id === userProfile.id);
+    const otherUsersStats = stats
+        .filter(s => s.id !== userProfile.id)
+        .sort((a, b) => b.podiums.first - a.podiums.first || b.podiums.second - a.podiums.second || b.podiums.third - a.podiums.third);
+
+    return currentUserStats ? [currentUserStats, ...otherUsersStats] : otherUsersStats;
+  }, [allUsers, tournamentHistory]);
+
+  console.log('___', tournamentStats)
+
+  const RADIAN = Math.PI / 180;
+  const renderCustomizedLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, value }: any) => {
+    const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
+    const x = cx + radius * Math.cos(-midAngle * RADIAN);
+    const y = cy + radius * Math.sin(-midAngle * RADIAN);
+
+    return (
+        <text x={x} y={y} fill="white" textAnchor="middle" dominantBaseline="central" className="text-xs font-bold">
+            {value}
+        </text>
+    );
+  };
+
+
+  const renderTabs = () => (
+    <div className="flex gap-2 p-1 bg-slate-100 rounded-lg mb-6">
+        <button 
+            onClick={() => setActiveTab('overview')}
+            title="Overview"
+            className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'overview' ? 'bg-white shadow text-green-700' : 'text-slate-400 hover:text-slate-600'}`}
+        >
+            <Trophy size={22} />
+        </button>
+        <button 
+            onClick={() => setActiveTab('h2h')}
+            title="Head-to-Head"
+            className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'h2h' ? 'bg-white shadow text-green-700' : 'text-slate-400 hover:text-slate-600'}`}
+        >
+            <Swords size={22} />
+        </button>
+        <button 
+            onClick={() => setActiveTab('matches')}
+            title="Matches"
+            className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'matches' ? 'bg-white shadow text-green-700' : 'text-slate-400 hover:text-slate-600'}`}
+        >
+            <HistoryIcon size={22} />
+        </button>
+         <button 
+            onClick={() => setActiveTab('tournaments')}
+            title="Tournaments"
+            className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'tournaments' ? 'bg-white shadow text-green-700' : 'text-slate-400 hover:text-slate-600'}`}
+        >
+            <Medal size={22} />
+        </button>
+    </div>
+  );
+
+  const renderOverview = () => {
+    const currentUser = userProfile;
+    if (!currentUser) return null;
+
+    // X01 Stats
+    const x01Matches = matchHistory.filter(m => m.playerIds.includes(currentUser.id) && m.mode !== GameMode.CRICKET);
+    const x01Wins = x01Matches.filter(m => m.winnerId === currentUser.id).length;
+    const x01Games = x01Matches.length;
+    const x01PieData = x01Games > 0 ? [
+        { name: 'Wins', value: x01Wins },
+        { name: 'Losses', value: x01Games - x01Wins }
+    ] : [];
+
+    // Cricket Stats
+    const cricketMatches = matchHistory.filter(m => m.playerIds.includes(currentUser.id) && m.mode === GameMode.CRICKET);
+    const cricketWins = cricketMatches.filter(m => m.winnerId === currentUser.id).length;
+    const cricketGames = cricketMatches.length;
+    const cricketPieData = cricketGames > 0 ? [
+        { name: 'Wins', value: cricketWins },
+        { name: 'Losses', value: cricketGames - cricketWins }
+    ] : [];
+
+    return (
+        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
+        <div className="grid md:grid-cols-2 gap-6">
+            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700">Your X01 Win/Loss</h3>
+                <div className="h-64 w-full">
+                    {x01PieData.length > 0 ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                            <PieChart>
+                                <Pie data={x01PieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={90} labelLine={false} label={renderCustomizedLabel}>
+                                    <Cell key="cell-wins" fill="#16a34a" />
+                                    <Cell key="cell-losses" fill="#dc2626" />
+                                </Pie>
+                                <Tooltip />
+                                <Legend verticalAlign="bottom" height={36}/>
+                            </PieChart>
+                        </ResponsiveContainer>
+                    ) : (
+                        <div className="flex h-full items-center justify-center text-slate-400">No X01 games played yet</div>
+                    )}
+                </div>
+            </div>
+            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700">Your Cricket Win/Loss</h3>
+                <div className="h-64 w-full">
+                    {cricketPieData.length > 0 ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                            <PieChart>
+                                <Pie data={cricketPieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={90} labelLine={false} label={renderCustomizedLabel}>
+                                    <Cell key="cell-wins" fill="#16a34a" />
+                                    <Cell key="cell-losses" fill="#dc2626" />
+                                </Pie>
+                                <Tooltip />
+                                <Legend verticalAlign="bottom" height={36}/>
+                            </PieChart>
+                        </ResponsiveContainer>
+                    ) : (
+                        <div className="flex h-full items-center justify-center text-slate-400">No Cricket games played yet</div>
+                    )}
+                </div>
+            </div>
+        </div>
+        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm mt-6">
+            <h3 className="text-lg font-semibold mb-6 text-slate-700">Wins Leaderboard</h3>
+            <div className="h-64 w-full">
+                {userStats.length > 0 && userStats.some(d => d.games > 0) ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={userStats}>
+                            <XAxis dataKey="name" tick={{fontSize: 12}} axisLine={false} tickLine={false} />
+                            <YAxis allowDecimals={false} axisLine={false} tickLine={false} />
+                            <Tooltip cursor={{fill: '#f1f5f9'}} contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} />
+                            <Bar dataKey="wins" fill="#16a34a" radius={[4, 4, 0, 0]}>
+                            {userStats.map((entry, index) => (
+                                <Cell key={`cell-${index}`} fill={index === 0 ? '#16a34a' : '#86efac'} />
+                            ))}
+                            </Bar>
+                        </BarChart>
+                    </ResponsiveContainer>
+                ) : (
+                    <div className="flex h-full items-center justify-center text-slate-400">No matches played yet</div>
+                )}
+            </div>
+        </div>
+    </div>);
+  };
+
+  const renderHeadToHead = () => {
+      const p1 = allUsers.find(p => p.id === h2hPlayer1);
+      const p2 = allUsers.find(p => p.id === h2hPlayer2);
+
+      // Filter matches where BOTH players were present
+      const commonMatches = matchHistory.filter(m =>
+          m.playerIds.includes(h2hPlayer1) && m.playerIds.includes(h2hPlayer2)
+      );
+
+      const p1Wins = commonMatches.filter(m => m.winnerId === h2hPlayer1).length;
+      const p2Wins = commonMatches.filter(m => m.winnerId === h2hPlayer2).length;
+
+      return (
+          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
+              <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                      <label className="text-xs font-bold text-slate-500 uppercase">Player 1</label>
+                      <select 
+                        className="w-full p-2 rounded-lg border border-slate-200 text-sm bg-white"
+                        value={h2hPlayer1}
+                        onChange={(e) => setH2hPlayer1(e.target.value)}
+                      >
+                          <option value="">Select Player</option>
+                          {allUsers.map(p => <option key={p.id} value={p.id} disabled={p.id === h2hPlayer2}>{p.username || p.email}</option>)}
+                      </select>
+                  </div>
+                  <div className="space-y-2">
+                      <label className="text-xs font-bold text-slate-500 uppercase">Player 2</label>
+                      <select 
+                        className="w-full p-2 rounded-lg border border-slate-200 text-sm bg-white"
+                        value={h2hPlayer2}
+                        onChange={(e) => setH2hPlayer2(e.target.value)}
+                      >
+                          <option value="">Select Player</option>
+                          {allUsers.map(p => <option key={p.id} value={p.id} disabled={p.id === h2hPlayer1}>{p.username || p.email}</option>)}
+                      </select>
+                  </div>
+              </div>
+
+              {h2hPlayer1 && h2hPlayer2 && (
+                  <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                      <div className="flex items-center justify-between p-6 bg-gradient-to-br from-slate-800 to-slate-900 text-white">
+                          <div className="text-center w-1/3">
+                              <div className="text-2xl font-bold">{(p1?.username || '').substring(0,2).toUpperCase()}</div>
+                              <div className="text-sm opacity-70">{p1?.username}</div>
+                          </div>
+                          <div className="text-center w-1/3">
+                              <div className="text-xl font-black italic text-yellow-500">VS</div>
+                              <div className="text-xs mt-1 opacity-50">{commonMatches.length} Matches</div>
+                          </div>
+                          <div className="text-center w-1/3">
+                              <div className="text-2xl font-bold">{(p2?.username || '').substring(0,2).toUpperCase()}</div>
+                              <div className="text-sm opacity-70">{p2?.username}</div>
+                          </div>
+                      </div>
+                      
+                      {/* Score Stats */}
+                      <div className="flex py-8 border-b border-slate-100">
+                          <div className="flex-1 text-center border-r border-slate-100">
+                              <div className="text-4xl font-bold text-green-600">{p1Wins}</div>
+                              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Wins</div>
+                          </div>
+                          <div className="flex-1 text-center">
+                              <div className="text-4xl font-bold text-blue-600">{p2Wins}</div>
+                              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Wins</div>
+                          </div>
+                      </div>
+
+                      {/* Recent Matches List in H2H */}
+                      <div className="p-4 bg-slate-50">
+                          <h4 className="text-xs font-bold text-slate-500 uppercase mb-3">Recent Encounters</h4>
+                          <div className="space-y-2">
+                              {commonMatches.length === 0 && <p className="text-sm text-slate-400 text-center italic">No matches found between these players.</p>}
+                              {commonMatches.slice(0, 5).map(m => {
+                                  const isP1Winner = m.winnerId === h2hPlayer1;
+                                  return (
+                                    <div key={m.id} className="flex justify-between items-center bg-white p-3 rounded border border-slate-200 text-sm">
+                                        <span className="text-slate-400 text-xs">{new Date(m.date).toLocaleDateString()}</span>
+                                        <span className="font-mono text-xs bg-slate-100 px-1 rounded">{m.mode}</span>
+                                        <span className={`font-bold ${isP1Winner ? 'text-green-600' : 'text-blue-600'}`}>
+                                            {isP1Winner ? p1?.username : p2?.username} Won
+                                        </span>
+                                    </div>
+                                  );
+                              })}
+                          </div>
+                      </div>
+                  </div>
+              )}
+
+              {(!h2hPlayer1 || !h2hPlayer2) && (
+                  <div className="text-center py-12 text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+                      <User className="mx-auto mb-2 opacity-20" size={48} />
+                      <p>Select two players to compare stats</p>
+                  </div>
+              )}
+          </div>
+      );
+  };
+
+  const renderMatches = () => (
+    <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4">
+        {matchHistory.length === 0 && (
+             <p className="text-slate-400 italic text-center py-10">No match history available.</p>
+        )}
+        {matchHistory.map(match => (
+          <div key={match.id} className="bg-white p-4 rounded-lg border border-slate-200 hover:border-green-200 transition-colors shadow-sm">
+            <div className="flex justify-between items-start mb-2">
+                <div>
+                    <span className="inline-block px-2 py-1 bg-slate-100 rounded text-xs font-bold text-slate-600 mb-1 mr-2">{match.mode}</span>
+                    <span className="text-xs text-slate-400">{new Date(match.date).toLocaleDateString()}</span>
+                </div>
+                <div className="text-right">
+                    <p className="text-xs font-bold uppercase text-green-600">Winner</p>
+                    <p className="font-bold text-slate-800">{getPlayerName(match.winnerId)}</p>
+                </div>
+            </div>
+            <div className="mt-3 pt-3 border-t border-slate-50 flex flex-wrap gap-4">
+                {match.finalScores.map((fs, i) => (
+                    <div key={i} className="text-sm">
+                        <span className="text-slate-500">{getPlayerName(fs.playerId)}: </span>
+                        <span className="font-mono font-medium text-slate-900">{fs.score}</span>
+                    </div>
+                ))}
+            </div>
+          </div>
+        ))}
+    </div>
+  );
+
+  const renderTournaments = () => {
+    return (
+        <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4">
+            {tournamentStats.length === 0 || !tournamentStats.some(s => s.tournamentsPlayed > 0) ? (
+                <div className="text-center py-12 text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+                    <Trophy className="mx-auto mb-2 opacity-20" size={48} />
+                    <p>No tournament history found.</p>
+                </div>
+            ) : (
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                    <table className="w-full text-sm">
+                        <thead>
+                            <tr className="text-slate-400 border-b border-slate-100 bg-slate-50">
+                                <th className="p-3 text-left">Player</th>
+                                <th className="p-3 text-center">Tournaments</th>
+                                <th className="p-3 text-center text-yellow-500">1st</th>
+                                <th className="p-3 text-center text-slate-500">2nd</th>
+                                <th className="p-3 text-center text-orange-700">3rd</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {tournamentStats.map((stat, idx) => (
+                                <tr 
+                                    key={stat.id} 
+                                    className={`border-b border-slate-50 last:border-0 hover:bg-slate-50 ${stat.id === userProfile?.id ? 'bg-green-50' : ''}`}
+                                >
+                                    <td className={`p-3 font-mono w-12 ${stat.id === userProfile?.id ? 'text-green-700 font-bold' : 'text-slate-400'}`}>{stat.name}</td>
+                                    <td className="p-3 text-center font-mono text-slate-500">{stat.tournamentsPlayed}</td>
+                                    <td className="p-3 text-center font-bold text-lg font-mono text-yellow-500">{stat.podiums.first}</td>
+                                    <td className="p-3 text-center font-bold text-lg font-mono text-slate-500">{stat.podiums.second}</td>
+                                    <td className="p-3 text-center font-bold text-lg font-mono text-orange-700">{stat.podiums.third}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </div>
+    );
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto p-6 space-y-6">
+       <div className="text-center">
+        <h1 className="text-3xl font-bold text-slate-800 font-[Roboto_Slab]">Statistics</h1>
+      </div>
+      
+      {renderTabs()}
+
+      {activeTab === 'overview' && renderOverview()}
+      {activeTab === 'h2h' && renderHeadToHead()}
+      {activeTab === 'matches' && renderMatches()}
+      {activeTab === 'tournaments' && renderTournaments()}
+
+    </div>
+  );
+};

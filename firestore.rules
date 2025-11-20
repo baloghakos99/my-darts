@@ -1,0 +1,86 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Per-user profile stored under users/{uid}
+    // Only the authenticated user (matching uid) can create/read/update/delete their profile.
+    match /users/{userId} {
+      // Creation: only the authenticated user may create their own profile and fields must be valid
+      allow create: if request.auth != null && request.auth.uid == userId && isValidNewUser(request.resource);
+      // Read allowed for authenticated users
+      allow read: if request.auth != null;
+      // Updates: allow the owner to update full profile. Additionally, allow authenticated clients
+      // to add/remove their own uid to the recipient's arrays (incomingRequests/outgoingRequests/friends).
+      allow update: if request.auth != null && (
+        request.auth.uid == userId ||
+        isFriend(request.auth.uid, resource.data.friends)
+      );
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Player profiles shown in the lobby; allow authenticated reads.
+    // Writes allowed to authenticated users. Tighten ownership rules if needed.
+    match /players/{playerId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && isValidPlayer(request.resource);
+      allow update: if request.auth != null && isValidPlayer(request.resource);
+      allow delete: if request.auth != null;
+    }
+
+    // Match summaries (saved after a match finishes)
+    match /matches/{matchId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && isValidMatch(request.resource);
+      allow update, delete: if request.auth != null;
+    }
+
+    // Tournaments collection
+    match /tournaments/{tournamentId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && isValidTournament(request.resource);
+      allow update, delete: if request.auth != null;
+    }
+
+    // Default: deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -----------------
+    // Helper functions
+    // -----------------
+    function isFriend(uid, friendsList) {
+      // Checks if a user `uid` is in the `friendsList` array of objects by checking the `userId` property.
+      return uid in (friendsList.map(f, f.userId));
+    }
+
+    function isValidNewUser(resource) {
+      return resource.data.keys().hasAll(['id', 'email', 'username', 'createdAt'])
+        && resource.data.id == request.auth.uid
+        && resource.data.email is string
+        && (resource.data.username == null || resource.data.username is string)
+        && resource.data.createdAt is timestamp;
+    }
+
+    function isValidPlayer(resource) {
+      // Minimal checks: must have a name (string)
+      return resource.data.keys().hasAny(['name']) && resource.data.name is string;
+    }
+
+    function isValidMatch(resource) {
+      // Expect basic fields: id, date, playerIds
+      return resource.data.keys().hasAll(['id', 'date', 'playerIds'])
+        && resource.data.playerIds is list;
+    }
+
+    function isValidTournament(resource) {
+      return resource.data.keys().hasAny(['id', 'playerIds']) && resource.data.playerIds is list;
+    }
+  }
+}
+
+// Notes:
+// - Paste these rules into Firebase Console → Firestore → Rules and press Publish.
+// - For local iteration, use the Firebase Emulator Suite and place this file as `firestore.rules` in your project root.
+// - Adjust `allow update/delete` to enforce ownership (e.g. require `resource.data.ownerUid == request.auth.uid`) if you need stricter security.

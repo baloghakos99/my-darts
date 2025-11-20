@@ -1,0 +1,204 @@
+import React, { useState, useEffect } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
+import { db } from '../firebase';
+import { Button } from './Button';
+import { Trash2 } from 'lucide-react';
+
+export const FriendsScreen: React.FC = () => {
+  const { user, userProfile, sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend } = useAuth();
+  const [search, setSearch] = useState('');
+  const [result, setResult] = useState<any | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [pendingProfiles, setPendingProfiles] = useState<any[]>([]);
+  const [incomingProfiles, setIncomingProfiles] = useState<any[]>([]);
+  const [friendsProfiles, setFriendsProfiles] = useState<any[]>([]);
+
+  useEffect(() => {
+    const fetchProfiles = async (friendObjects: any[], setProfiles: React.Dispatch<React.SetStateAction<any[]>>) => {
+      if (!friendObjects || friendObjects.length === 0) {
+        setProfiles([]);
+        return;
+      }
+      const uids = friendObjects.map(f => f.userId);
+      const promises = uids.map((uid: string) => getDoc(doc(db, 'users', uid)).then(s => s.exists() ? { id: s.id, ...s.data() } : null));
+      const res = await Promise.all(promises);
+      setProfiles(res.filter(Boolean) as any[]);
+    };
+
+    if (userProfile?.friends) {
+      const pending = userProfile.friends.filter((f: any) => f.status === 'pending');
+      const incoming = userProfile.friends.filter((f: any) => f.status === 'requested');
+      const activeFriends = userProfile.friends.filter((f: any) => f.status === 'active');
+
+      fetchProfiles(pending, setPendingProfiles);
+      fetchProfiles(incoming, setIncomingProfiles);
+      fetchProfiles(activeFriends, setFriendsProfiles);
+    } else {
+      setPendingProfiles([]);
+      setIncomingProfiles([]);
+      setFriendsProfiles([]);
+    }
+  }, [userProfile]);
+
+  const getFriendStatus = (targetId: string) => {
+    if (!userProfile?.friends) return null;
+    const friend = userProfile.friends.find((f: any) => f.userId === targetId);
+    return friend ? friend.status : null;
+  };
+
+  const isFriend = (targetId: string) => getFriendStatus(targetId) === 'active';
+  const isRequestSent = (targetId: string) => getFriendStatus(targetId) === 'pending';
+  const isRequestReceived = (targetId: string) => getFriendStatus(targetId) === 'requested';
+
+  const doSearch = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setLoading(true);
+    setResult(null);
+    try {
+      const q = query(collection(db, 'users'), where('username', '==', search));
+      const snaps = await getDocs(q);
+      if (!snaps.empty) {
+        const first = snaps.docs[0];
+        setResult({ id: first.id, ...first.data() });
+      } else {
+        setResult(null);
+      }
+    } catch (err) {
+      console.error('Search error', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const onSendRequest = async (targetUid: string) => {
+    try {
+      await sendFriendRequest(targetUid);
+      // optionally refresh
+    } catch (e: any) {
+      alert(e.message || 'Error');
+    }
+  };
+
+  const onAccept = async (fromUid: string) => {
+    try {
+      await acceptFriendRequest(fromUid);
+    } catch (e: any) {
+      alert(e.message || 'Error');
+    }
+  };
+
+  const onDecline = async (fromUid: string) => {
+    try {
+      await declineFriendRequest(fromUid);
+    } catch (e: any) {
+      alert(e.message || 'Error');
+    }
+  };
+
+  const onRemoveFriend = async (friendUid: string) => {
+    if (window.confirm('Are you sure you want to remove this friend?')) {
+      try {
+        await removeFriend(friendUid);
+      } catch (e: any) {
+        alert(e.message || 'Error');
+      }
+    }
+  };
+
+  return (
+    <div className="flex flex-col h-full max-w-5xl mx-auto p-2 sm:p-4">
+      <div className="mb-4 flex items-baseline justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-slate-800">Friends</h2>
+          <p className="text-sm text-slate-400">Search users by username and manage friend requests</p>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <h3 className="font-bold mb-2">Find Friends</h3>
+          <form onSubmit={doSearch} className="flex gap-2 mb-4">
+            <input className="flex-1 p-2 border rounded" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by username" />
+            <Button type="submit" disabled={loading}>{loading ? 'Searching...' : 'Search'}</Button>
+          </form>
+          <div className="border-t border-slate-100 pt-4">
+            <h4 className="text-xs font-bold text-slate-400 uppercase mb-2">Result</h4>
+            {loading && <div>Searching…</div>}
+            {!loading && result === null && <div className="text-slate-400 text-sm">No user found.</div>}
+            {!loading && result && (
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="font-medium">{result.username || result.email}</div>
+                  <div className="text-xs text-slate-500">{result.email}</div>
+                </div>
+                <div>
+                  {result.id === user?.uid ? (
+                    <div className="text-slate-400">This is you</div>
+                  ) : isFriend(result.id) ? (
+                    <div className="text-green-600">Friends</div>
+                  ) : isRequestSent(result.id) ? (
+                    <div className="text-slate-500">Request sent</div>
+                  ) : isRequestReceived(result.id) ? (
+                    <div className="text-slate-500">They requested you</div>
+                  ) : (
+                    <Button onClick={() => onSendRequest(result.id)}>Send Request</Button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <h3 className="font-bold mb-2">Pending Requests</h3>
+          {pendingProfiles.length === 0 && <div className="text-slate-400">No pending requests</div>}
+          {pendingProfiles.map(p => (
+            <div key={p.id} className="flex items-center justify-between py-2 border-t first:border-t-0">
+              <div>
+                <div className="font-medium">{p.username || p.email}</div>
+                <div className="text-xs text-slate-500">{p.email}</div>
+              </div>
+              <div className="text-slate-500">Request sent</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <h3 className="font-bold mb-2">Incoming Requests</h3>
+          {incomingProfiles.length === 0 && <div className="text-slate-400">No incoming requests</div>}
+          {incomingProfiles.map(p => (
+            <div key={p.id} className="flex items-center justify-between py-2 border-t first:border-t-0">
+              <div>
+                <div className="font-medium">{p.username || p.email}</div>
+                <div className="text-xs text-slate-500">{p.email}</div>
+              </div>
+              <div className="flex gap-2">
+                <Button onClick={() => onAccept(p.id)}>Accept</Button>
+                <Button variant="outline" onClick={() => onDecline(p.id)}>Decline</Button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <h3 className="font-bold mb-2">Friends</h3>
+          {friendsProfiles.length === 0 && <div className="text-slate-400">You have no friends yet</div>}
+          {friendsProfiles.map(p => (
+            <div key={p.id} className="flex items-center justify-between py-2 border-t first:border-t-0">
+              <div>
+                <div className="font-medium">{p.username || p.email}</div>
+                <div className="text-xs text-slate-500">{p.email}</div>
+              </div>
+              <button onClick={() => onRemoveFriend(p.id)} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-all">
+                <Trash2 size={16} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default FriendsScreen;

@@ -1,0 +1,576 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { v4 as uuidv4 } from 'uuid'; 
+import { GameMode, Hit, Match, MatchSummary, PlayerScore, Tournament, TournamentMatch, Turn, CheckoutMode, CricketMode } from '../types';
+import { calculateX01Remaining, checkX01Bust, processCricketHit, CRICKET_NUMBERS } from '../utils/scoring';
+
+// Firebase Imports
+import { db } from '../firebase';
+import { 
+  collection, 
+  addDoc, 
+  deleteDoc, 
+  doc, 
+  onSnapshot, 
+  query, 
+  orderBy,
+  getDoc, 
+  updateDoc,
+  setDoc,
+} from 'firebase/firestore';
+
+interface GameContextType {
+  
+  activeMatch: Match | null;
+  activeTournament: Tournament | null;
+  tournamentHistory: Tournament[];
+  
+  startMatch: (playerIds: string[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => void;
+  createTournament: (players: any[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => void;
+  startTournamentMatch: (matchId: string) => void;
+  finishAndSaveTournament: () => void;
+  quitTournament: () => void;
+  
+  addHit: (hit: Hit) => void;
+  undoLastHit: () => void;
+  nextPlayer: () => void;
+  restartGame: () => void;
+  quitGame: () => void;
+  rotatePlayerOrder: () => void;
+  
+  matchHistory: MatchSummary[];
+  endMatch: () => void;
+  rematchReversed: () => void;
+  resumeMatch: () => void;
+  
+  exportData: () => string;
+  importData: (json: string) => boolean;
+
+  // New state to hold profiles for the current match
+  matchPlayerProfiles: any[];
+
+  setView: (view: 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends') => void;
+}
+
+const GameContext = createContext<GameContextType | undefined>(undefined);
+
+const generateId = () => Math.random().toString(36).substr(2, 9);
+
+export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view: any) => void }> = ({ children, setView }) => {
+  
+  // --- State ---
+  const [matchHistory, setMatchHistory] = useState<MatchSummary[]>([]);
+  const [tournamentHistory, setTournamentHistory] = useState<Tournament[]>([]);
+
+  // Active game state remains Local (for performance/latency) until finished
+  const [activeMatch, setActiveMatch] = useState<Match | null>(() => {
+    const saved = localStorage.getItem('darts_active_match');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (!parsed.turnStartPlayers && parsed.players) {
+          parsed.turnStartPlayers = JSON.parse(JSON.stringify(parsed.players));
+        }
+        return parsed;
+      } catch (e) {
+        return null;
+      }
+    }
+    return null;
+  });
+
+  const [activeTournament, setActiveTournament] = useState<Tournament | null>(() => {
+    const saved = localStorage.getItem('darts_active_tournament');
+    return saved ? JSON.parse(saved) : null;
+  });
+
+  const [matchPlayerProfiles, setMatchPlayerProfiles] = useState<any[]>([]);
+
+  // --- Firebase Listeners (Real-time Sync) ---
+
+  // Fetch player profiles for the active match
+  useEffect(() => {
+    const fetchProfiles = async () => {
+      if (!activeMatch) {
+        setMatchPlayerProfiles([]);
+        return;
+      }
+      const playerIds = activeMatch.players.map(p => p.playerId);
+      const promises = playerIds.map(id => getDoc(doc(db, 'users', id)));
+      const snaps = await Promise.all(promises);
+      const profiles = snaps
+        .filter(s => s.exists())
+        .map(s => ({ id: s.id, ...s.data() }));
+      setMatchPlayerProfiles(profiles);
+    };
+    fetchProfiles();
+  }, [activeMatch]);
+
+  // Sync Match History
+  useEffect(() => {
+    // Order by date descending (newest first)
+    const q = query(collection(db, 'matches'), orderBy('date', 'desc'));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const mList: MatchSummary[] = [];
+      snapshot.forEach((doc) => {
+        mList.push({ ...doc.data(), id: doc.id } as MatchSummary);
+      });
+      setMatchHistory(mList);
+    }, (err) => {
+      console.error('Matches snapshot error:', err);
+      if (err && err.code === 'permission-denied') {
+        setMatchHistory([]);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Sync Tournament History
+  useEffect(() => {
+    const q = query(collection(db, 'tournaments'), orderBy('dateCreated', 'desc'));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const tList: Tournament[] = [];
+      snapshot.forEach((doc) => {
+        tList.push({ ...doc.data(), id: doc.id } as Tournament);
+      });
+      setTournamentHistory(tList);
+    }, (err) => {
+      console.error('Tournaments snapshot error:', err);
+      if (err && err.code === 'permission-denied') {
+        setTournamentHistory([]);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // --- Local Persistence for Active Games ---
+  useEffect(() => {
+    if (activeMatch) localStorage.setItem('darts_active_match', JSON.stringify(activeMatch));
+    else localStorage.removeItem('darts_active_match');
+  }, [activeMatch]);
+
+  useEffect(() => {
+    if (activeTournament) localStorage.setItem('darts_active_tournament', JSON.stringify(activeTournament));
+    else localStorage.removeItem('darts_active_tournament');
+  }, [activeTournament]);
+
+
+  // --- Actions ---
+
+  // --- Game Logic (Matches) ---
+
+  const startMatch = (playerIds: string[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => {
+    // Player profiles will be fetched by the useEffect hook.
+    // We just need the IDs to create the match structure.
+    const initialScore = mode === GameMode.CRICKET ? 0 : parseInt(mode, 10);
+
+    const matchPlayers: PlayerScore[] = playerIds.map((id) => ({
+      playerId: id,
+      currentScore: initialScore,
+      cricketMarks: {},
+      initialScore: initialScore,
+    }));
+
+    const newMatch: Match = {
+      id: generateId(),
+      date: new Date().toISOString(),
+      mode,
+      checkoutMode,
+      cricketMode,
+      players: matchPlayers,
+      turnStartPlayers: JSON.parse(JSON.stringify(matchPlayers)),
+      currentTurnIndex: 0,
+      history: [],
+      currentTurnHits: [],
+      winnerId: null,
+      isFinished: false,
+    };
+
+    setActiveMatch(newMatch);
+  };
+
+  const rematchReversed = () => {
+    if (!activeMatch) return;
+    const playerIds = activeMatch.players.map(p => p.playerId).reverse();
+    const mode = activeMatch.mode;
+    const checkoutMode = activeMatch.checkoutMode;
+    const cricketMode = activeMatch.cricketMode;
+
+    startMatch(playerIds, mode, checkoutMode, cricketMode);
+  };
+
+  const restartGame = () => {
+    if (!activeMatch) return;
+    if (window.confirm('Are you sure you want to restart this match?')) {
+        setActiveMatch(prevMatch => {
+            if (!prevMatch) return null;
+            const initialPlayers = prevMatch.players.map(p => ({
+                ...p,
+                currentScore: p.initialScore,
+                cricketMarks: {},
+            }));
+
+            return {
+                ...prevMatch,
+                players: initialPlayers,
+                turnStartPlayers: JSON.parse(JSON.stringify(initialPlayers)),
+                currentTurnIndex: 0,
+                history: [],
+                currentTurnHits: [],
+                winnerId: null,
+                isFinished: false,
+            };
+        });
+    }
+  };
+
+  const rotatePlayerOrder = () => {
+    if (!activeMatch || activeMatch.history.length > 0) return;
+    setActiveMatch(prev => {
+        if (!prev) return null;
+        const newPlayers = [...prev.players.slice(1), prev.players[0]];
+        const newTurnStartPlayers = [...prev.turnStartPlayers.slice(1), prev.turnStartPlayers[0]];
+        return { ...prev, players: newPlayers, turnStartPlayers: newTurnStartPlayers };
+    });
+  };
+
+  // --- Game Logic (Tournaments) ---
+
+  const createTournament = (players: any[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => {
+    const playerIds = players.map(p => p.id);
+    const matches: TournamentMatch[] = [];
+    for (let i = 0; i < playerIds.length; i++) {
+      for (let j = i + 1; j < playerIds.length; j++) {
+        matches.push({
+          id: generateId(),
+          player1Id: playerIds[i],
+          player2Id: playerIds[j],
+          status: 'pending',
+          winnerId: null
+        });
+      }
+    }
+
+    const participants = players.map(p => ({ id: p.id, name: p.username || p.email }));
+
+    const newTournament: Tournament = {
+      id: generateId(),
+      dateCreated: new Date().toISOString(),
+      status: 'active',
+      mode,
+      checkoutMode,
+      cricketMode,
+      playerIds,
+      participants,
+      matches
+    };
+
+    setActiveTournament(newTournament);
+    setActiveMatch(null);
+  };
+
+  const startTournamentMatch = (matchId: string) => {
+    if (!activeTournament) return;
+    
+    const tMatch = activeTournament.matches.find(m => m.id === matchId);
+    if (!tMatch) return;
+
+    const playerIds = [tMatch.player1Id, tMatch.player2Id];
+    const mode = activeTournament.mode;
+    const checkoutMode = activeTournament.checkoutMode || 'Any';
+    const cricketMode = activeTournament.cricketMode || 'Standard';
+    
+    const initialScore = mode === GameMode.CRICKET ? 0 : parseInt(mode, 10);
+
+    const matchPlayers: PlayerScore[] = playerIds.map((id) => ({
+      playerId: id,
+      currentScore: initialScore,
+      cricketMarks: {},
+      initialScore: initialScore,
+    }));
+
+    const newMatch: Match = {
+      id: generateId(),
+      date: new Date().toISOString(),
+      mode,
+      checkoutMode,
+      cricketMode,
+      players: matchPlayers,
+      turnStartPlayers: JSON.parse(JSON.stringify(matchPlayers)),
+      currentTurnIndex: 0,
+      history: [],
+      currentTurnHits: [],
+      winnerId: null,
+      isFinished: false,
+      
+      tournamentId: activeTournament.id,
+      tournamentMatchId: tMatch.id
+    };
+
+    setActiveMatch(newMatch);
+  };
+
+  const finishAndSaveTournament = async () => {
+    if (activeTournament) {
+        const finalStats = activeTournament.playerIds.map(pid => {
+            const wins = activeTournament.matches.filter(m => m.winnerId === pid).length;
+            const matchesPlayed = activeTournament.matches.filter(m => (m.player1Id === pid || m.player2Id === pid) && m.status === 'finished').length;
+            const participant = activeTournament.participants?.find(p => p.id === pid);
+            return {
+              playerId: pid,
+              name: participant?.name || 'Unknown',
+              wins,
+              matchesPlayed
+            };
+        }).sort((a, b) => b.wins - a.wins);
+
+        const finishedTournament = { ...activeTournament, dateFinished: new Date().toISOString(), status: 'finished' as const, standings: finalStats };
+        
+        // Save to Firestore
+        await setDoc(doc(db, 'tournaments', finishedTournament.id), finishedTournament);
+    }
+    setView('setup');
+    setActiveTournament(null);
+    setActiveMatch(null);
+  };
+
+  const quitTournament = () => {
+    if (window.confirm('Are you sure you want to quit this tournament? It will not be saved.')) {
+      setActiveTournament(null);
+      setView('setup');
+    }
+  };
+
+  const quitGame = () => {
+    if (window.confirm('Are you sure you want to quit this match? It will not be saved.')) {
+        setActiveMatch(null);
+        setView('setup');
+    }
+  };
+
+  // --- Game State Calculators ---
+
+  const calculateTurnResult = (
+    startPlayers: PlayerScore[], 
+    hits: Hit[], 
+    mode: GameMode, 
+    turnIndex: number,
+    checkoutMode: CheckoutMode = 'Any',
+    cricketMode: CricketMode = 'Standard'
+  ): { updatedPlayers: PlayerScore[], winnerId: string | null, bust: boolean } => {
+    
+    let tempPlayers: PlayerScore[] = JSON.parse(JSON.stringify(startPlayers));
+    let bust = false;
+    let winnerId: string | null = null;
+    const currentPlayer = tempPlayers[turnIndex];
+    const isCricket = mode === GameMode.CRICKET;
+
+    console.log('___', startPlayers)
+
+    if (isCricket) {
+        hits.forEach(hit => {
+            tempPlayers = processCricketHit(tempPlayers, currentPlayer.playerId, hit, cricketMode);
+        });
+        const p = tempPlayers[turnIndex];
+        const allClosed = CRICKET_NUMBERS.every(num => (p.cricketMarks[num] || 0) >= 3);
+        if (allClosed) {
+            const opponents = tempPlayers.filter(pl => pl.playerId !== p.playerId);
+            if (cricketMode === 'Standard') {
+                const highestOpponentScore = opponents.reduce((max, pl) => Math.max(max, pl.currentScore), 0);
+                if (p.currentScore >= highestOpponentScore) winnerId = p.playerId;
+            } else {
+                if (opponents.length === 0) {
+                    winnerId = p.playerId;
+                } else {
+                    const lowestOpponentScore = opponents.reduce((min, pl) => Math.min(min, pl.currentScore), Number.MAX_SAFE_INTEGER);
+                    if (p.currentScore <= lowestOpponentScore) winnerId = p.playerId;
+                }
+            }
+        }
+    } else {
+        const startScore = currentPlayer?.currentScore;
+        bust = checkX01Bust(startScore, hits, checkoutMode);
+        if (!bust) {
+            const totalTurnScore = hits.reduce((acc, h) => acc + (h.value * h.multiplier), 0);
+            tempPlayers[turnIndex].currentScore -= totalTurnScore;
+            if (tempPlayers[turnIndex].currentScore === 0) winnerId = currentPlayer.playerId;
+        }
+    }
+    return { updatedPlayers: tempPlayers, winnerId, bust };
+  };
+
+  const addHit = (hit: Hit) => {
+    if (!activeMatch || activeMatch.isFinished) return;
+    if (activeMatch.currentTurnHits.length >= 3) return;
+    if (activeMatch.mode !== GameMode.CRICKET) {
+        const startScore = activeMatch.turnStartPlayers[activeMatch.currentTurnIndex]?.currentScore;
+        if (checkX01Bust(startScore, activeMatch.currentTurnHits, activeMatch.checkoutMode)) return;
+    }
+console.log(activeMatch)
+    const newHits = [...activeMatch.currentTurnHits, hit];
+    const { updatedPlayers, winnerId } = calculateTurnResult(
+        activeMatch.turnStartPlayers,
+        newHits,
+        activeMatch.mode,
+        activeMatch.currentTurnIndex,
+        activeMatch.checkoutMode,
+        activeMatch.cricketMode
+    );
+
+    setActiveMatch({
+        ...activeMatch,
+        players: updatedPlayers,
+        currentTurnHits: newHits,
+        winnerId: winnerId,
+        isFinished: !!winnerId
+    });
+  };
+
+  const undoLastHit = () => {
+    if (!activeMatch || activeMatch.currentTurnHits.length === 0) return;
+    const newHits = [...activeMatch.currentTurnHits];
+    newHits.pop();
+    const { updatedPlayers, winnerId } = calculateTurnResult(
+        activeMatch.turnStartPlayers,
+        newHits,
+        activeMatch.mode,
+        activeMatch.currentTurnIndex,
+        activeMatch.checkoutMode,
+        activeMatch.cricketMode
+    );
+
+    setActiveMatch({
+        ...activeMatch,
+        players: updatedPlayers,
+        currentTurnHits: newHits,
+        winnerId: winnerId,
+        isFinished: !!winnerId
+    });
+  };
+
+  const nextPlayer = () => {
+    if (!activeMatch) return;
+    const currentPlayer = activeMatch.players[activeMatch.currentTurnIndex];
+    const turn: Turn = {
+        playerId: currentPlayer.playerId,
+        hits: activeMatch.currentTurnHits,
+        startScore: activeMatch.turnStartPlayers[activeMatch.currentTurnIndex].currentScore
+    };
+
+    if (activeMatch.isFinished) {
+        endMatch();
+        return;
+    }
+
+    const nextIdx = (activeMatch.currentTurnIndex + 1) % activeMatch.players.length;
+    const nextTurnStartPlayers = JSON.parse(JSON.stringify(activeMatch.players));
+
+    setActiveMatch({
+        ...activeMatch,
+        turnStartPlayers: nextTurnStartPlayers,
+        currentTurnIndex: nextIdx,
+        history: [turn, ...activeMatch.history],
+        currentTurnHits: [],
+    });
+  };
+
+  const endMatch = async () => {
+    if (!activeMatch) return;
+    
+    const summary: MatchSummary = {
+        id: activeMatch.id,
+        date: activeMatch.date,
+        mode: activeMatch.mode,
+        cricketMode: activeMatch.cricketMode,
+        playerIds: activeMatch.players.map(p => p.playerId),
+        winnerId: activeMatch.winnerId || '',
+        winnerName: matchPlayerProfiles.find(p => p.id === activeMatch.winnerId)?.username || 'Unknown',
+        playerNames: activeMatch.players.map(p => matchPlayerProfiles.find(pl => pl.id === p.playerId)?.username || 'Unknown'),
+        finalScores: activeMatch.players.map(p => ({
+            playerId: p.playerId,
+            name: matchPlayerProfiles.find(pl => pl.id === p.playerId)?.username || 'Unknown',
+            score: p.currentScore
+        }))
+    };
+
+    // Save Match to Firestore
+    try {
+        await addDoc(collection(db, 'matches'), summary);
+    } catch (e) {
+        console.error("Error saving match:", e);
+    }
+
+    // Update Player Stats in Firestore
+    activeMatch.players.forEach(async (mp) => {
+        const playerRef = doc(db, 'players', mp.playerId);
+        // This part needs to be updated if you track stats on the user object
+        // For now, this part is commented out as it references the old 'players' collection logic
+        // if (p) {
+        //     const newStats = {
+        //         gamesPlayed: p.gamesPlayed + 1,
+        //         gamesWon: mp.playerId === activeMatch.winnerId ? p.gamesWon + 1 : p.gamesWon
+        //     };
+        //     await updateDoc(playerRef, newStats);
+        // }
+    });
+
+    // Handle Tournament Update
+    if (activeMatch.tournamentId && activeMatch.tournamentMatchId && activeTournament) {
+        const updatedMatches = activeTournament.matches.map(m => {
+            if (m.id === activeMatch.tournamentMatchId) {
+                return {
+                    ...m,
+                    status: 'finished' as const,
+                    winnerId: activeMatch.winnerId
+                };
+            }
+            return m;
+        });
+
+        const isTournamentFinished = updatedMatches.every(m => m.status === 'finished');
+
+        setActiveTournament({
+            ...activeTournament,
+            status: isTournamentFinished ? 'finished' : 'active',
+            matches: updatedMatches
+        });
+    }
+
+    setActiveMatch(null);
+  };
+
+  const resumeMatch = () => {};
+
+  const exportData = () => {
+    return JSON.stringify({
+        matchHistory,
+        tournamentHistory,
+        activeMatch,
+        activeTournament
+    });
+  };
+
+  const importData = (json: string): boolean => {
+     // Legacy local import not needed with Firebase active, but keeping wrapper for now.
+     // In a Firestore app, "Import" usually implies batch writing to DB.
+     // For now, we disable local import or just log it.
+     console.log("Importing data is currently disabled in cloud mode to prevent overwrites.");
+     return false;
+  };
+
+  return (
+    <GameContext.Provider value={{ 
+        activeMatch, activeTournament, tournamentHistory,
+        startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, setView,
+        addHit, undoLastHit, nextPlayer, matchHistory, endMatch, resumeMatch,
+        exportData, importData, matchPlayerProfiles
+    }}>
+      {children}
+    </GameContext.Provider>
+  );
+};
+
+export const useGame = () => {
+  const context = useContext(GameContext);
+  if (!context) throw new Error('useGame must be used within a GameProvider');
+  return context;
+};
