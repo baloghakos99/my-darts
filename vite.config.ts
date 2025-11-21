@@ -20,12 +20,12 @@ export default defineConfig({
         start_url: '/',
         icons: [
           {
-            src: 'icon.png', // <---- Create this icon
+            src: 'image.png', // <---- Create this icon
             sizes: '192x192',
             type: 'image/png',
           },
           {
-            src: 'icon.png', // <---- Create this icon
+            src: 'image.png', // <---- Create this icon
             sizes: '512x512',
             type: 'image/png',
           },
