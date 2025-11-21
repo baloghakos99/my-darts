@@ -16,10 +16,6 @@ export const SetupScreen: React.FC = () => {
   const [checkoutMode, setCheckoutMode] = useState<CheckoutMode>('Any');
   const [cricketMode, setCricketMode] = useState<CricketMode>('Standard');
   const [isTournament, setIsTournament] = useState(false);
-  const [newPlayerName, setNewPlayerName] = useState('');
-  const [showDataModal, setShowDataModal] = useState(false);
-  const [importString, setImportString] = useState('');
-  const [importStatus, setImportStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [friendProfiles, setFriendProfiles] = useState<any[]>([]);
 
   useEffect(() => {
@@ -84,23 +80,6 @@ export const SetupScreen: React.FC = () => {
       });
   };
 
-  const handleImport = () => {
-      if (!importString) return;
-      if (window.confirm("This will OVERWRITE your current players and history. Are you sure?")) {
-          const success = importData(importString);
-          if (success) {
-              setImportStatus('success');
-              setTimeout(() => {
-                  setImportStatus('idle');
-                  setImportString('');
-                  setShowDataModal(false);
-              }, 1500);
-          } else {
-              setImportStatus('error');
-          }
-      }
-  };
-
   const canStart = isTournament ? selectedPlayerIds.length >= 2 : selectedPlayerIds.length > 0;
   const showCheckoutOptions = mode === GameMode.X01_301 || mode === GameMode.X01_501;
   const showCricketOptions = mode === GameMode.CRICKET;
@@ -110,51 +89,7 @@ export const SetupScreen: React.FC = () => {
       <div className="text-center space-y-2 relative">
         <h1 className="text-4xl font-bold text-green-800 font-[Roboto_Slab]">GreenDart Pro</h1>
         <p className="text-slate-500">Setup {isTournament ? 'Tournament' : 'Match'}</p>
-        <button 
-            onClick={() => setShowDataModal(!showDataModal)}
-            className="absolute right-0 top-0 p-2 text-slate-400 hover:text-slate-700 transition-colors"
-            title="Sync / Manage Data"
-        >
-            <Database size={20} />
-        </button>
       </div>
-
-      {/* Data Modal */}
-      {showDataModal && (
-          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 shadow-inner animate-in fade-in slide-in-from-top-2 space-y-4">
-              <div className="flex justify-between items-center">
-                  <h3 className="font-bold text-slate-700 flex items-center gap-2"><Database size={16}/> Data Sync</h3>
-                  <button onClick={() => setShowDataModal(false)} className="text-slate-400 hover:text-slate-600 text-xs">Close</button>
-              </div>
-              
-              <div className="space-y-2">
-                  <p className="text-xs text-slate-500">Share your player list and stats with friends.</p>
-                  <Button size="sm" variant="outline" onClick={handleExport} className="w-full flex items-center justify-center gap-2">
-                      <Copy size={14} /> Copy Data to Clipboard
-                  </Button>
-              </div>
-
-              <div className="border-t border-slate-200 pt-3 space-y-2">
-                  <p className="text-xs font-bold text-slate-500 uppercase">Import Data</p>
-                  <textarea 
-                      className="w-full h-20 text-xs p-2 border border-slate-300 rounded bg-white focus:ring-2 focus:ring-green-500 focus:outline-none"
-                      placeholder="Paste data code here..."
-                      value={importString}
-                      onChange={(e) => setImportString(e.target.value)}
-                  />
-                  <Button 
-                    size="sm" 
-                    onClick={handleImport} 
-                    disabled={!importString}
-                    className={`w-full ${importStatus === 'success' ? 'bg-green-600' : importStatus === 'error' ? 'bg-red-500' : 'bg-slate-800'}`}
-                  >
-                      {importStatus === 'success' ? <span className="flex items-center gap-2"><Check size={14}/> Imported!</span> : 
-                       importStatus === 'error' ? "Invalid Data" : 
-                       <span className="flex items-center gap-2"><Upload size={14}/> Import Data</span>}
-                  </Button>
-              </div>
-          </div>
-      )}
 
       {/* Type Toggle */}
       <div className="flex bg-slate-100 p-1 rounded-lg">

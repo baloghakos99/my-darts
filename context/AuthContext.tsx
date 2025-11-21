@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { auth, db } from '../firebase';
 import { User, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut as firebaseSignOut } from 'firebase/auth';
-import { doc, getDoc, setDoc, serverTimestamp, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp, updateDoc, arrayUnion, arrayRemove, collection, query, where, getDocs } from 'firebase/firestore';
 
 interface AuthContextType {
   user: User | null;
@@ -12,6 +12,7 @@ interface AuthContextType {
   signUp: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   createProfile: (username: string) => Promise<void>;
+  updateProfile: (data: { username: string }) => Promise<void>;
   sendFriendRequest: (targetUid: string) => Promise<void>;
   acceptFriendRequest: (fromUid: string) => Promise<void>;
   declineFriendRequest: (fromUid: string) => Promise<void>;
@@ -81,6 +82,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const createProfile = async (username: string) => {
     if (!user) throw new Error('No authenticated user');
+
+    // Check for username uniqueness
+    const usersRef = collection(db, 'users');
+    const q = query(usersRef, where("username", "==", username));
+    const querySnapshot = await getDocs(q);
+    if (!querySnapshot.empty) {
+      throw new Error("Username is already in use.");
+    }
+
     const ref = doc(db, 'users', user.uid);
     setProfileLoading(true);
     try {
@@ -91,6 +101,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         createdAt: serverTimestamp()
       }, { merge: true });
       setUserProfile({ id: user.uid, email: user.email, username });
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  const updateProfile = async (data: { username: string }) => {
+    if (!user) throw new Error('No authenticated user');
+
+    // If username is not changing, no need to do anything.
+    if (data.username === userProfile?.username) {
+      return;
+    }
+
+    // Check for username uniqueness
+    const usersRef = collection(db, 'users');
+    const q = query(usersRef, where("username", "==", data.username));
+    const querySnapshot = await getDocs(q);
+    if (!querySnapshot.empty) {
+      throw new Error("Username is already in use.");
+    }
+
+    const ref = doc(db, 'users', user.uid);
+    setProfileLoading(true);
+    try {
+      await updateDoc(ref, data);
+      // Update local state optimistically
+      setUserProfile((prev: any) => ({ ...prev, ...data }));
     } finally {
       setProfileLoading(false);
     }
@@ -181,7 +218,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, userProfile, profileLoading, signIn, signUp, signOut, createProfile, sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend }}>
+    <AuthContext.Provider value={{ user, loading, userProfile, profileLoading, signIn, signUp, signOut, createProfile, updateProfile, sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend }}>
       {children}
     </AuthContext.Provider>
   );

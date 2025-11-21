@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { Button } from './Button';
 
 export const ProfileScreen: React.FC = () => {
-  const { user, userProfile, profileLoading, createProfile } = useAuth();
+  const { user, userProfile, profileLoading, createProfile, updateProfile } = useAuth();
   const [username, setUsername] = useState(userProfile?.username || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -19,9 +19,17 @@ export const ProfileScreen: React.FC = () => {
       setError('Username needs at least 2 characters');
       return;
     }
+    if (/\s/.test(username)) {
+      setError('Username cannot contain spaces.');
+      return;
+    }
     setSaving(true);
     try {
-      await createProfile(username.trim());
+      if (userProfile) {
+        await updateProfile({ username: username.trim() });
+      } else {
+        await createProfile(username.trim());
+      }
     } catch (err: any) {
       setError(err?.message || 'Could not save username');
     } finally {
@@ -48,14 +56,16 @@ export const ProfileScreen: React.FC = () => {
           <form onSubmit={save} className="space-y-3">
             <div>
               <label className="text-xs text-slate-500">Username</label>
-              <input value={username} onChange={(e) => setUsername(e.target.value)} className="w-full mt-1 p-2 border rounded" />
+              <input value={username} onChange={(e) => setUsername(e.target.value.replace(/\s/g, ''))} className="w-full mt-1 p-2 border rounded" />
               {error && <div className="text-red-600 text-sm mt-1">{error}</div>}
             </div>
 
-            <div className="flex gap-3">
-              <Button size="md" onClick={save} className="bg-green-600 text-white">{saving ? 'Saving...' : 'Save'}</Button>
-              <Button variant="outline" size="md" onClick={() => setUsername(userProfile?.username || '')}>Reset</Button>
-            </div>
+            {username !== (userProfile?.username || '') && (
+              <div className="flex gap-3">
+                <Button size="md" onClick={save} className="bg-green-600 text-white">{saving ? 'Saving...' : 'Save'}</Button>
+                <Button variant="outline" size="md" onClick={() => setUsername(userProfile?.username || '')}>Reset</Button>
+              </div>
+            )}
           </form>
         </div>
       </div>
