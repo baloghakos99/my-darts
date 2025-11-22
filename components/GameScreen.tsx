@@ -4,7 +4,7 @@ import { useGame } from '../context/GameContext';
 import { GameMode, Hit, PlayerScore } from '../types';
 import { Button } from './Button';
 import { calculateX01Remaining, CRICKET_NUMBERS, checkX01Bust } from '../utils/scoring';
-import { Undo2, SkipForward, ChevronLeft, Trophy, Ban, Menu, RotateCcw, LogOut, Shuffle } from 'lucide-react';
+import { Undo2, SkipForward, ChevronLeft, Trophy, Ban, Menu, RotateCcw, LogOut, Shuffle, SkipBack } from 'lucide-react';
 
 const ScoreboardX01: React.FC<{ players: PlayerScore[]; activeIndex: number; playerProfiles: any[]; playerAverages: { [playerId: string]: number } }> = ({ players, activeIndex, playerProfiles, playerAverages }) => {
   return (
@@ -181,7 +181,7 @@ export const GameScreen: React.FC = () => {
             key={num}
             disabled={isInputDisabled}
             onClick={() => addHit({ value: num, multiplier, isBull: false, timestamp: Date.now() })}
-            className={`
+            className={`leading-tight
               h-12 sm:h-14 rounded-md font-bold text-lg shadow-sm transition-all
               ${!isInputDisabled && multiplier === 1 ? 'bg-white border border-slate-200 text-slate-800 hover:bg-slate-50' : ''}
               ${!isInputDisabled && multiplier === 2 ? 'bg-blue-50 border border-blue-200 text-blue-800 hover:bg-blue-100' : ''}
@@ -196,7 +196,7 @@ export const GameScreen: React.FC = () => {
             <button
                 disabled={isInputDisabled}
                 onClick={() => addHit({ value: 0, multiplier: 1, isBull: false, timestamp: Date.now() })}
-                className={`
+                className={`leading-tight
                     col-span-3 h-12 sm:h-14 rounded-md font-bold text-lg shadow-sm transition-all border border-slate-200 text-slate-400 mt-2
                     ${isInputDisabled ? 'opacity-40 cursor-not-allowed bg-slate-100' : 'bg-slate-50 hover:bg-slate-100 active:scale-95'}
                 `}
@@ -288,7 +288,7 @@ export const GameScreen: React.FC = () => {
                 <button
                     key={t}
                     onClick={() => setMobileTab(t as any)}
-                    className={`flex-1 py-2 text-sm font-bold rounded-md transition-all ${mobileTab === t ? 'bg-white shadow text-slate-900' : 'text-slate-400'}`}
+                    className={`flex-1 py-2 text-sm font-bold rounded-md transition-all leading-tight ${mobileTab === t ? 'bg-white shadow text-slate-900' : 'text-slate-400'}`}
                 >
                     {t === 'S' ? 'Single' : t === 'D' ? 'Double' : 'Triple'}
                 </button>
@@ -303,8 +303,8 @@ export const GameScreen: React.FC = () => {
                     <div className="space-y-3">
                         {renderNumberGrid(1)}
                         <div className="grid grid-cols-2 gap-2 mt-2">
-                            <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 1, isBull: true, timestamp: Date.now() })} className={`h-14 font-bold rounded-md shadow-md transition-all ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-green-600 text-white active:scale-95'}`}>25</button>
-                            <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 2, isBull: true, timestamp: Date.now() })} className={`h-14 font-bold rounded-md shadow-md transition-all ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-red-600 text-white active:scale-95'}`}>BULL (50)</button>
+                            <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 1, isBull: true, timestamp: Date.now() })} className={`h-14 font-bold rounded-md shadow-md transition-all leading-tight ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-green-600 text-white active:scale-95'}`}>25</button>
+                            <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 2, isBull: true, timestamp: Date.now() })} className={`h-14 font-bold rounded-md shadow-md transition-all leading-tight ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-red-600 text-white active:scale-95'}`}>BULL (50)</button>
                         </div>
                     </div>
                 )}
@@ -318,8 +318,8 @@ export const GameScreen: React.FC = () => {
                     <div className="text-center font-bold text-slate-400 text-sm mb-2">SINGLES</div>
                     {renderNumberGrid(1)}
                     <div className="grid grid-cols-2 gap-2 mt-2">
-                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 1, isBull: true, timestamp: Date.now() })} className={`h-12 font-bold rounded-md transition-all ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-green-600 text-white active:scale-95'}`}>25</button>
-                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 2, isBull: true, timestamp: Date.now() })} className={`h-12 font-bold rounded-md transition-all ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-red-600 text-white active:scale-95'}`}>50</button>
+                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 1, isBull: true, timestamp: Date.now() })} className={`h-12 font-bold rounded-md transition-all leading-tight ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-green-600 text-white active:scale-95'}`}>25</button>
+                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 2, isBull: true, timestamp: Date.now() })} className={`h-12 font-bold rounded-md transition-all leading-tight ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-red-600 text-white active:scale-95'}`}>50</button>
                     </div>
                 </div>
                 <div className="space-y-2">
@@ -337,26 +337,26 @@ export const GameScreen: React.FC = () => {
       {/* Action Bar */}
       <div className="sticky bottom-0 bg-white/90 backdrop-blur-sm border-t border-slate-200 p-4 -mx-4 sm:mx-0 mt-4 flex gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
         {activeMatch.currentTurnHits.length > 0 ? (
-            <Button variant="outline" size="lg" className="flex-1" onClick={undoLastHit}>
+            <Button variant="outline" size="lg" className="flex-1 py-4 text-base" onClick={undoLastHit}>
                 <Undo2 className="mr-2 h-5 w-5" /> Undo
             </Button>
         ) : (
             <Button 
                 variant="outline" 
                 size="lg" 
-                className="flex-1" 
+                className="flex-1 py-4 text-base" 
                 onClick={rewindToPreviousTurn} 
                 disabled={activeMatch.history.length === 0}>
-                <ChevronLeft className="mr-2 h-5 w-5" /> Previous Player
+                <SkipBack className="mr-2 h-5 w-4" /> Prev Player
             </Button>
         )}
         <Button 
             variant="primary" 
             size="lg" 
-            className={`flex-[2] text-lg font-bold transition-all ${isInputDisabled ? 'bg-green-700 ring-4 ring-green-100 ring-offset-0 shadow-lg animate-pulse' : 'bg-green-600 hover:bg-green-700'}`}
+            className={`flex-1 py-4 text-base font-bold transition-all ${isInputDisabled ? 'bg-green-700 ring-4 ring-green-100 ring-offset-0 shadow-lg animate-pulse' : 'bg-green-600 hover:bg-green-700'}`}
             onClick={nextPlayer}
         >
-            Next Player <SkipForward className="ml-2 h-5 w-5" />
+            Next Player <SkipForward className="ml-2 h-5 w-4" />
         </Button>
       </div>
     </div>

@@ -113,13 +113,13 @@ export const SetupScreen: React.FC = () => {
       {/* Type Toggle */}
       <div className="flex bg-slate-100 p-1 rounded-lg">
           <button 
-            className={`flex-1 py-2 text-sm font-bold rounded-md transition-all ${!isTournament ? 'bg-white shadow text-green-700' : 'text-slate-500'}`}
+            className={`flex-1 py-2 text-sm font-bold rounded-md transition-all leading-tight ${!isTournament ? 'bg-white shadow text-green-700' : 'text-slate-500'}`}
             onClick={() => setIsTournament(false)}
           >
               Quick Match
           </button>
           <button 
-            className={`flex-1 py-2 text-sm font-bold rounded-md transition-all flex items-center justify-center gap-2 ${isTournament ? 'bg-white shadow text-green-700' : 'text-slate-500'}`}
+            className={`flex-1 py-2 text-sm font-bold rounded-md transition-all flex items-center justify-center gap-2 leading-tight ${isTournament ? 'bg-white shadow text-green-700' : 'text-slate-500'}`}
             onClick={() => setIsTournament(true)}
           >
               <Medal size={14} /> Tournament
@@ -134,7 +134,7 @@ export const SetupScreen: React.FC = () => {
             <button
               key={m}
               onClick={() => setMode(m)}
-              className={`py-3 px-2 rounded-lg font-bold text-sm transition-all border-2 ${
+              className={`py-3 px-2 rounded-lg font-bold text-sm transition-all border-2 leading-tight ${
                 mode === m 
                   ? 'border-green-600 bg-green-50 text-green-700 shadow-md scale-105' 
                   : 'border-transparent bg-white text-slate-600 hover:bg-slate-50'
@@ -155,7 +155,7 @@ export const SetupScreen: React.FC = () => {
               <div className="grid grid-cols-2 gap-2">
                   <button
                       onClick={() => setCheckoutMode('Any')}
-                      className={`py-2 px-3 rounded-lg font-bold text-sm transition-all border-2 flex flex-col items-center ${
+                      className={`py-2 px-3 rounded-lg font-bold text-sm transition-all border-2 flex flex-col items-center leading-tight ${
                           checkoutMode === 'Any'
                               ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-sm'
                               : 'border-slate-100 bg-white text-slate-400'
@@ -166,7 +166,7 @@ export const SetupScreen: React.FC = () => {
                   </button>
                   <button
                       onClick={() => setCheckoutMode('Double')}
-                      className={`py-2 px-3 rounded-lg font-bold text-sm transition-all border-2 flex flex-col items-center ${
+                      className={`py-2 px-3 rounded-lg font-bold text-sm transition-all border-2 flex flex-col items-center leading-tight ${
                           checkoutMode === 'Double'
                               ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-sm'
                               : 'border-slate-100 bg-white text-slate-400'
@@ -188,7 +188,7 @@ export const SetupScreen: React.FC = () => {
               <div className="grid grid-cols-2 gap-2">
                   <button
                       onClick={() => setCricketMode('Standard')}
-                      className={`py-2 px-3 rounded-lg font-bold text-sm transition-all border-2 flex flex-col items-center ${
+                      className={`py-2 px-3 rounded-lg font-bold text-sm transition-all border-2 flex flex-col items-center leading-tight ${
                           cricketMode === 'Standard'
                               ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-sm'
                               : 'border-slate-100 bg-white text-slate-400'
@@ -199,7 +199,7 @@ export const SetupScreen: React.FC = () => {
                   </button>
                   <button
                       onClick={() => setCricketMode('CutThroat')}
-                      className={`py-2 px-3 rounded-lg font-bold text-sm transition-all border-2 flex flex-col items-center ${
+                      className={`py-2 px-3 rounded-lg font-bold text-sm transition-all border-2 flex flex-col items-center leading-tight ${
                           cricketMode === 'CutThroat'
                               ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-sm'
                               : 'border-slate-100 bg-white text-slate-400'
