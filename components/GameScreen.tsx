@@ -6,16 +6,20 @@ import { Button } from './Button';
 import { calculateX01Remaining, CRICKET_NUMBERS, checkX01Bust } from '../utils/scoring';
 import { Undo2, SkipForward, ChevronLeft, Trophy, Ban, Menu, RotateCcw, LogOut, Shuffle } from 'lucide-react';
 
-const ScoreboardX01: React.FC<{ players: PlayerScore[]; activeIndex: number; playerProfiles: any[] }> = ({ players, activeIndex, playerProfiles }) => {
+const ScoreboardX01: React.FC<{ players: PlayerScore[]; activeIndex: number; playerProfiles: any[]; playerAverages: { [playerId: string]: number } }> = ({ players, activeIndex, playerProfiles, playerAverages }) => {
   return (
     <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
       {players.map((p, idx) => {
         const isActive = idx === activeIndex;
         const name = playerProfiles.find(pl => pl.id === p.playerId)?.username || 'Unknown';
+        const average = playerAverages[p.playerId] || 0;
         return (
           <div key={p.playerId} className={`relative flex flex-col items-center p-3 rounded-xl border-2 transition-all ${isActive ? 'bg-green-600 border-green-700 text-white shadow-md scale-105 z-10' : 'bg-white border-slate-200 text-slate-500'}`}>
             <span className="text-xs font-bold uppercase tracking-wider opacity-80 truncate w-full text-center">{name}</span>
             <span className="text-4xl font-mono font-bold tracking-tight">{p.currentScore}</span>
+            <div className={`text-xs font-mono font-bold transition-colors ${isActive ? 'text-green-200' : 'text-slate-400'}`}>
+              Avg: {average.toFixed(1)}
+            </div>
             {isActive && <div className="absolute -bottom-1 w-2 h-2 bg-white rotate-45"></div>}
           </div>
         );
@@ -78,6 +82,29 @@ export const GameScreen: React.FC = () => {
       }
       return `${activeMatch.mode} (${activeMatch.checkoutMode === 'Double' ? 'DO' : 'SO'})`;
   }, [activeMatch?.mode, activeMatch?.checkoutMode, activeMatch?.cricketMode]);
+
+  const playerAverages = useMemo(() => {
+    if (!activeMatch || activeMatch.mode === GameMode.CRICKET) return {};
+
+    const averages: { [playerId: string]: number } = {};
+
+    activeMatch.players.forEach(player => {
+        const playerTurns = activeMatch.history.filter(turn => turn.playerId === player.playerId);
+        
+        if (playerTurns.length === 0) {
+            averages[player.playerId] = 0;
+            return;
+        }
+
+        const totalScore = playerTurns.reduce((total, turn) => {
+            const turnScore = turn.hits.reduce((turnSum, hit) => turnSum + (hit.value * hit.multiplier), 0);
+            return total + turnScore;
+        }, 0);
+
+        averages[player.playerId] = totalScore / playerTurns.length;
+    });
+    return averages;
+  }, [activeMatch]);
 
   if (!activeMatch) return null;
 
@@ -223,7 +250,7 @@ export const GameScreen: React.FC = () => {
       {activeMatch.mode === GameMode.CRICKET ? (
           <ScoreboardCricket players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} />
       ) : (
-          <ScoreboardX01 players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} />
+          <ScoreboardX01 players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} playerAverages={playerAverages} />
       )}
       
       {/* Current Turn Feedback */}

@@ -364,7 +364,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     const currentPlayer = tempPlayers[turnIndex];
     const isCricket = mode === GameMode.CRICKET;
 
-    console.log('___', startPlayers)
 
     if (isCricket) {
         hits.forEach(hit => {
@@ -405,7 +404,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         const startScore = activeMatch.turnStartPlayers[activeMatch.currentTurnIndex]?.currentScore;
         if (checkX01Bust(startScore, activeMatch.currentTurnHits, activeMatch.checkoutMode)) return;
     }
-console.log(activeMatch)
     const newHits = [...activeMatch.currentTurnHits, hit];
     const { updatedPlayers, winnerId } = calculateTurnResult(
         activeMatch.turnStartPlayers,

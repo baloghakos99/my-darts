@@ -1,8 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Button } from './Button';
+import { Settings } from 'lucide-react';
 
-export const ProfileScreen: React.FC = () => {
+interface ProfileScreenProps {
+  setView: (view: 'profile' | 'settings' | 'game') => void;
+}
+
+export const ProfileScreen: React.FC<ProfileScreenProps> = ({ setView }) => {
   const { user, userProfile, profileLoading, createProfile, updateProfile } = useAuth();
   const [username, setUsername] = useState(userProfile?.username || '');
   const [saving, setSaving] = useState(false);
@@ -44,6 +49,12 @@ export const ProfileScreen: React.FC = () => {
           <h2 className="text-xl font-bold text-slate-800">Profile</h2>
           <p className="text-sm text-slate-400">Manage your account and username</p>
         </div>
+        <Button
+          variant="outline"
+          onClick={() => setView('settings')}
+        >
+          <Settings className="mr-2 h-4 w-4" /> Settings
+        </Button>
       </div>
 
       <div className="w-full bg-white rounded-xl border border-slate-200 shadow-sm p-6">

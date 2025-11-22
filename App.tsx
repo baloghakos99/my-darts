@@ -5,12 +5,13 @@ import { SetupScreen } from './components/SetupScreen';
 import { GameScreen } from './components/GameScreen';
 import { StatsScreen } from './components/StatsScreen';
 import { TournamentScreen } from './components/TournamentScreen';
-import { LayoutGrid, Play, History, Trophy, LogOut, User as UserIcon } from 'lucide-react';
+import { LayoutGrid, Play, History, Trophy, LogOut, User as UserIcon, Settings } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AuthScreen from './components/AuthScreen';
 import UsernamePrompt from './components/UsernamePrompt';
 import ProfileScreen from './components/ProfileScreen';
 import FriendsScreen from './components/FriendsScreen';
+import SettingsScreen from './components/SettingsScreen';
 
 type View = 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends';
 
@@ -34,8 +35,9 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
     }
     if (view === 'tournament') return <TournamentScreen />;
     if (view === 'stats') return <StatsScreen />;
-    if (view === 'profile') return <ProfileScreen />;
+    if (view === 'profile') return <ProfileScreen setView={setView} />;
     if (view === 'friends') return <FriendsScreen />;
+    if (view === 'settings') return <SettingsScreen />;
     return <SetupScreen />;
   };
 

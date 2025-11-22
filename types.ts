@@ -19,6 +19,7 @@ export interface Hit {
   value: number;
   multiplier: 1 | 2 | 3;
   isBull: boolean;
+  isTurnScore?: boolean; // Flag for 'per-turn' input mode
   timestamp: number;
 }
 

@@ -13,6 +13,7 @@ interface AuthContextType {
   signOut: () => Promise<void>;
   createProfile: (username: string) => Promise<void>;
   updateProfile: (data: { username: string }) => Promise<void>;
+  updateSettings: (data: { gameViewMode: 'per-throw' | 'per-turn' }) => Promise<void>;
   sendFriendRequest: (targetUid: string) => Promise<void>;
   acceptFriendRequest: (fromUid: string) => Promise<void>;
   declineFriendRequest: (fromUid: string) => Promise<void>;
@@ -68,7 +69,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         id: u.uid,
         email: u.email,
         username: null,
-        createdAt: serverTimestamp()
+        createdAt: serverTimestamp(),
+        settings: { gameViewMode: 'per-throw' } // Default settings
       });
       // setUserProfile will be populated by onAuthStateChanged listener fetching the doc
     } catch (e) {
@@ -98,7 +100,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         id: user.uid,
         email: user.email,
         username,
-        createdAt: serverTimestamp()
+        createdAt: serverTimestamp(),
+        settings: { gameViewMode: 'per-throw' }
       }, { merge: true });
       setUserProfile({ id: user.uid, email: user.email, username });
     } finally {
@@ -130,6 +133,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUserProfile((prev: any) => ({ ...prev, ...data }));
     } finally {
       setProfileLoading(false);
+    }
+  };
+
+  const updateSettings = async (data: { gameViewMode: 'per-throw' | 'per-turn' }) => {
+    if (!user) throw new Error('No authenticated user');
+    const ref = doc(db, 'users', user.uid);
+    try {
+      // We use dot notation to update a nested object
+      await updateDoc(ref, { 'settings.gameViewMode': data.gameViewMode });
+      // Update local state optimistically
+      setUserProfile((prev: any) => ({ ...prev, settings: { ...prev.settings, ...data } }));
+    } catch (err) {
+      console.error("Error updating settings:", err);
+      throw err;
     }
   };
 
@@ -218,7 +235,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, userProfile, profileLoading, signIn, signUp, signOut, createProfile, updateProfile, sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend }}>
+    <AuthContext.Provider value={{ user, loading, userProfile, profileLoading, signIn, signUp, signOut, createProfile, updateProfile, updateSettings, sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend }}>
       {children}
     </AuthContext.Provider>
   );
