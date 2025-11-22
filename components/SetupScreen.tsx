@@ -31,11 +31,6 @@ export const SetupScreen: React.FC = () => {
       }
 
       const activeFriends = userProfile.friends.filter((f: any) => f.status === 'active');
-      if (activeFriends.length === 0) {
-        setFriendProfiles([]);
-        return;
-      }
-
       const uids = activeFriends.map((f: any) => f.userId);
       const promises = uids.map((uid: string) => getDoc(doc(db, 'users', uid)).then(s => s.exists() ? { id: s.id, ...s.data() } : null));
       const res = await Promise.all(promises);
