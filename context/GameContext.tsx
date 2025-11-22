@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid'; 
-import { GameMode, Hit, Match, MatchSummary, PlayerScore, Tournament, TournamentMatch, Turn, CheckoutMode, CricketMode } from '../types';
+import { GameMode, Hit, Match, MatchSummary, PlayerScore, Tournament, TournamentMatch, Turn, CheckoutMode, CricketMode } from '../types'; // Make sure Turn in types.ts includes turnStartPlayers
 import { calculateX01Remaining, checkX01Bust, processCricketHit, CRICKET_NUMBERS } from '../utils/scoring';
 
 // Firebase Imports
@@ -33,6 +33,7 @@ interface GameContextType {
   addHit: (hit: Hit) => void;
   undoLastHit: () => void;
   nextPlayer: () => void;
+  rewindToPreviousTurn: () => void;
   restartGame: () => void;
   quitGame: () => void;
   rotatePlayerOrder: () => void;
@@ -425,8 +426,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
   const undoLastHit = () => {
     if (!activeMatch || activeMatch.currentTurnHits.length === 0) return;
+    
     const newHits = [...activeMatch.currentTurnHits];
-    newHits.pop();
+    newHits.pop(); // Remove the last hit
+
     const { updatedPlayers, winnerId } = calculateTurnResult(
         activeMatch.turnStartPlayers,
         newHits,
@@ -441,7 +444,29 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         players: updatedPlayers,
         currentTurnHits: newHits,
         winnerId: winnerId,
-        isFinished: !!winnerId
+        isFinished: !!winnerId,
+    });
+  };
+
+  const rewindToPreviousTurn = () => {
+    if (!activeMatch || activeMatch.history.length === 0) return;
+
+    const lastTurn = activeMatch.history[0]; // The turn we are rewinding to
+    const newHistory = activeMatch.history.slice(1); // The history before that turn
+
+    // Find the index of the player from the last turn
+    const previousPlayerIndex = activeMatch.players.findIndex(p => p.playerId === lastTurn.playerId);
+
+    // Restore the game state to the beginning of the previous turn, with all its hits intact.
+    setActiveMatch({
+        ...activeMatch,
+        currentTurnIndex: previousPlayerIndex,
+        history: newHistory,
+        turnStartPlayers: lastTurn.turnStartPlayers, // Restore the state from *before* the previous turn
+        currentTurnHits: lastTurn.hits,
+        players: JSON.parse(JSON.stringify(activeMatch.turnStartPlayers)), // Restore player scores to what they were at the end of the previous turn
+        winnerId: null,
+        isFinished: false,
     });
   };
 
@@ -451,7 +476,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     const turn: Turn = {
         playerId: currentPlayer.playerId,
         hits: activeMatch.currentTurnHits,
-        startScore: activeMatch.turnStartPlayers[activeMatch.currentTurnIndex].currentScore
+        startScore: activeMatch.turnStartPlayers[activeMatch.currentTurnIndex].currentScore,
+        turnStartPlayers: activeMatch.turnStartPlayers, // Save the state before this turn
     };
 
     if (activeMatch.isFinished) {
@@ -558,8 +584,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   return (
     <GameContext.Provider value={{ 
         activeMatch, activeTournament, tournamentHistory,
-        startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, setView,
-        addHit, undoLastHit, nextPlayer, matchHistory, endMatch, resumeMatch,
+        startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
+        addHit, undoLastHit, nextPlayer, matchHistory, endMatch, resumeMatch, 
         exportData, importData, matchPlayerProfiles
     }}>
       {children}

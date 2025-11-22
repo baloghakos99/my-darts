@@ -69,9 +69,11 @@ const ScoreboardCricket: React.FC<{ players: PlayerScore[]; activeIndex: number;
 };
 
 export const GameScreen: React.FC = () => {
-  const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, endMatch, restartGame, quitGame, rotatePlayerOrder } = useGame();
+  const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder } = useGame();
   const [mobileTab, setMobileTab] = useState<'S' | 'D' | 'T'>('S'); // For mobile layout
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  console.log(activeMatch)
 
   // Helper for display mode label
   // FIX: Moved useMemo above the conditional return to prevent React Hook Error #300
@@ -212,7 +214,7 @@ export const GameScreen: React.FC = () => {
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-baseline gap-2">
             <h2 className="text-xl font-bold text-slate-800 font-[Roboto_Slab]">{modeLabel}</h2>
-            <span className="text-sm text-slate-400">Turn {activeMatch.history.length + 1}</span>
+            <span className="text-sm text-slate-400">Round {Math.floor(activeMatch.history.length / activeMatch.players.length) + 1}</span>
         </div>
         <div className="flex gap-2 items-center">
             <span className="bg-slate-100 px-3 py-1 rounded-full text-xs font-mono text-slate-600">
@@ -334,9 +336,20 @@ export const GameScreen: React.FC = () => {
 
       {/* Action Bar */}
       <div className="sticky bottom-0 bg-white/90 backdrop-blur-sm border-t border-slate-200 p-4 -mx-4 sm:mx-0 mt-4 flex gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
-        <Button variant="outline" size="lg" className="flex-1" onClick={undoLastHit} disabled={activeMatch.currentTurnHits.length === 0}>
-            <Undo2 className="mr-2 h-5 w-5" /> Undo
-        </Button>
+        {activeMatch.currentTurnHits.length > 0 ? (
+            <Button variant="outline" size="lg" className="flex-1" onClick={undoLastHit}>
+                <Undo2 className="mr-2 h-5 w-5" /> Undo
+            </Button>
+        ) : (
+            <Button 
+                variant="outline" 
+                size="lg" 
+                className="flex-1" 
+                onClick={rewindToPreviousTurn} 
+                disabled={activeMatch.history.length === 0}>
+                <ChevronLeft className="mr-2 h-5 w-5" /> Previous Player
+            </Button>
+        )}
         <Button 
             variant="primary" 
             size="lg" 

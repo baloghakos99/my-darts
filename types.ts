@@ -34,6 +34,7 @@ export interface Turn {
   playerId: string;
   hits: Hit[];
   startScore: number; // Snapshot of score before turn (for bust logic)
+  turnStartPlayers: PlayerScore[]
 }
 
 export interface Match {
