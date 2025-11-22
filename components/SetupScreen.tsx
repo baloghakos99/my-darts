@@ -137,7 +137,7 @@ export const SetupScreen: React.FC = () => {
               className={`py-3 px-2 rounded-lg font-bold text-sm transition-all border-2 leading-tight ${
                 mode === m 
                   ? 'border-green-600 bg-green-50 text-green-700 shadow-md scale-105' 
-                  : 'border-transparent bg-white text-slate-600 hover:bg-slate-50'
+                  : 'border-slate-100 bg-white text-slate-400 hover:border-slate-300'
               }`}
             >
               {m}
