@@ -94,17 +94,13 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
           <Trophy size={20} />
           Friends
         </button>
-        <button onClick={signOut} className={`flex flex-col items-center gap-1 text-xs font-medium text-slate-400`}> 
-          <LogOut size={20} />
-          Logout
-        </button>
       </nav>
       
       {/* Desktop Nav Header */}
       <header className="hidden md:flex items-center justify-between px-8 py-4 bg-white border-b border-slate-200">
           <div className="flex items-center gap-2 font-[Roboto_Slab] font-bold text-xl text-green-800">
             <div className="w-8 h-8 bg-green-600 rounded-lg flex items-center justify-center text-white">D</div>
-            GreenDart
+            DartCounter Pro
           </div>
           <div className="flex gap-6">
             <button onClick={() => setView('setup')} className={`font-medium hover:text-green-600 ${view === 'setup' ? 'text-green-600' : 'text-slate-500'}`}>Lobby</button>

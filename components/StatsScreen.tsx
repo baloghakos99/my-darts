@@ -234,12 +234,44 @@ export const StatsScreen: React.FC = () => {
       const p2 = allUsers.find(p => p.id === h2hPlayer2);
 
       // Filter matches where BOTH players were present
+      // AND one of them was the winner.
+      // 1. Find all matches where both players were present.
       const commonMatches = matchHistory.filter(m =>
-          m.playerIds.includes(h2hPlayer1) && m.playerIds.includes(h2hPlayer2)
+          m.playerIds.includes(h2hPlayer1) && m.playerIds.includes(h2hPlayer2) &&
+          (m.winnerId === h2hPlayer1 || m.winnerId === h2hPlayer2)
       );
 
-      const p1Wins = commonMatches.filter(m => m.winnerId === h2hPlayer1).length;
-      const p2Wins = commonMatches.filter(m => m.winnerId === h2hPlayer2).length;
+      let p1Wins = 0;
+      let p2Wins = 0;
+
+      // 2. For each common match, determine the winner between the two.
+      commonMatches.forEach(match => {
+          if (match.winnerId === h2hPlayer1) {
+              p1Wins++;
+          } else if (match.winnerId === h2hPlayer2) {
+              p2Wins++;
+          } else {
+              // If a third player won, compare the scores of our two players.
+              const p1ScoreEntry = match.finalScores.find(fs => fs.playerId === h2hPlayer1);
+              const p2ScoreEntry = match.finalScores.find(fs => fs.playerId === h2hPlayer2);
+
+              if (p1ScoreEntry && p2ScoreEntry) {
+                  const p1Score = p1ScoreEntry.score;
+                  const p2Score = p2ScoreEntry.score;
+
+                  // Determine "better" score based on game mode
+                  if (match.mode === GameMode.CRICKET && match.cricketMode === 'Standard') {
+                      // Higher score is better in Standard Cricket
+                      if (p1Score > p2Score) p1Wins++;
+                      else if (p2Score > p1Score) p2Wins++;
+                  } else {
+                      // Lower score is better for X01 and Cut-Throat Cricket
+                      if (p1Score < p2Score) p1Wins++;
+                      else if (p2Score < p1Score) p2Wins++;
+                  }
+              }
+          }
+      });
 
       return (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
@@ -304,12 +336,25 @@ export const StatsScreen: React.FC = () => {
                               {commonMatches.length === 0 && <p className="text-sm text-slate-400 text-center italic">No matches found between these players.</p>}
                               {commonMatches.slice(0, 5).map(m => {
                                   const isP1Winner = m.winnerId === h2hPlayer1;
+                                  const p1Score = m.finalScores.find(fs => fs.playerId === h2hPlayer1)?.score ?? '-';
+                                  const p2Score = m.finalScores.find(fs => fs.playerId === h2hPlayer2)?.score ?? '-';
+
                                   return (
                                     <div key={m.id} className="flex justify-between items-center bg-white p-3 rounded border border-slate-200 text-sm">
-                                        <span className="text-slate-400 text-xs">{new Date(m.date).toLocaleDateString()}</span>
-                                        <span className="font-mono text-xs bg-slate-100 px-1 rounded">{m.mode}</span>
-                                        <span className={`font-bold ${isP1Winner ? 'text-green-600' : 'text-blue-600'}`}>
-                                            {isP1Winner ? p1?.username : p2?.username} Won
+                                        {/* Left: Date & Mode */}
+                                        <div className="w-1/3 text-left space-y-1">
+                                            <span className="text-slate-400 text-xs block">{new Date(m.date).toLocaleDateString()}</span>
+                                            <span className="font-mono text-xs bg-slate-100 px-2 py-0.5 rounded-full inline-block">{m.mode}</span>
+                                        </div>
+                                        {/* Center: Score */}
+                                        <div className="w-1/3 text-center font-mono">
+                                            <span className={`font-bold text-lg ${isP1Winner ? 'text-slate-800' : 'text-slate-400'}`}>{p1Score}</span>
+                                            <span className="text-slate-300 mx-2">-</span>
+                                            <span className={`font-bold text-lg ${!isP1Winner ? 'text-slate-800' : 'text-slate-400'}`}>{p2Score}</span>
+                                        </div>
+                                        {/* Right: Winner */}
+                                        <span className={`w-1/3 text-right font-bold truncate ${isP1Winner ? 'text-green-600' : 'text-blue-600'}`}>
+                                            {isP1Winner ? p1?.username : p2?.username}
                                         </span>
                                     </div>
                                   );
@@ -343,7 +388,7 @@ export const StatsScreen: React.FC = () => {
                 </div>
                 <div className="text-right">
                     <p className="text-xs font-bold uppercase text-green-600">Winner</p>
-                    <p className="font-bold text-slate-800">{getPlayerName(match.winnerId)}</p>
+                    <p className="font-bold text-slate-800">{match.winnerName}</p>
                 </div>
             </div>
             <div className="mt-3 pt-3 border-t border-slate-50 flex flex-wrap gap-4">

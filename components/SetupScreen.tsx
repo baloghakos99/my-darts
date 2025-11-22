@@ -4,19 +4,24 @@ import { useGame } from '../context/GameContext'; // Note: addPlayer/deletePlaye
 import { useAuth } from '../context/AuthContext';
 import { GameMode, CheckoutMode, CricketMode } from '../types';
 import { Button } from './Button';
-import { Users, Trophy, Plus, Trash2, Database, Download, Upload, Check, Copy, Medal, Target, ArrowRight, Zap, Scale } from 'lucide-react';
+import { Users, Trophy, Plus, Trash2, Medal, Target, Zap, Scale, UserPlus, X } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
 export const SetupScreen: React.FC = () => {
   const { userProfile } = useAuth();
   const { startMatch, createTournament, matchHistory, exportData, importData } = useGame();
-  const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
+  
+  // New state to hold the full player objects for the current match roster
+  const [matchPlayers, setMatchPlayers] = useState<any[]>([]);
+  const [isFriendsModalOpen, setIsFriendsModalOpen] = useState(false);
+
   const [mode, setMode] = useState<GameMode>(GameMode.X01_501);
-  const [checkoutMode, setCheckoutMode] = useState<CheckoutMode>('Any');
-  const [cricketMode, setCricketMode] = useState<CricketMode>('Standard');
+  const [checkoutMode, setCheckoutMode] = useState<CheckoutMode>('Double');
+  const [cricketMode, setCricketMode] = useState<CricketMode>('CutThroat');
   const [isTournament, setIsTournament] = useState(false);
   const [friendProfiles, setFriendProfiles] = useState<any[]>([]);
+  const [guestName, setGuestName] = useState('');
 
   useEffect(() => {
     const fetchFriendProfiles = async () => {
@@ -40,36 +45,55 @@ export const SetupScreen: React.FC = () => {
     fetchFriendProfiles();
   }, [userProfile]);
 
-  const selectablePlayers = useMemo(() => {
-    if (!userProfile) {
-      return friendProfiles;
+  // Automatically add the logged-in user to the match when their profile loads
+  useEffect(() => {
+    if (userProfile && matchPlayers.length === 0) {
+      setMatchPlayers([userProfile]);
     }
-    // Combine current user with their friends, ensuring no duplicates.
-    const allPlayers = [userProfile, ...friendProfiles];
-    return Array.from(new Map(allPlayers.map(p => [p.id, p])).values());
-  }, [userProfile, friendProfiles]);
+  }, [userProfile]);
 
-  const togglePlayer = (id: string) => {
-    if (selectedPlayerIds.includes(id)) {
-      setSelectedPlayerIds(selectedPlayerIds.filter(pid => pid !== id));
-    } else {
-      // Max 4 for single match, but tournament can have more (e.g. up to 8 for logic sake, though round robin gets long)
-      const limit = isTournament ? 8 : 4;
-      if (selectedPlayerIds.length < limit) {
-        setSelectedPlayerIds([...selectedPlayerIds, id]);
-      }
+  // Effect to remove guest players if user switches to tournament mode
+  useEffect(() => {
+    if (isTournament) {
+      setMatchPlayers(currentPlayers => currentPlayers.filter(p => !p.isGuest));
+    }
+  }, [isTournament]);
+
+  // Derived list of friends who are not already in the match
+  const availableFriends = friendProfiles.filter(f => !matchPlayers.some(mp => mp.id === f.id));
+
+  const addGuestPlayer = () => {
+    if (guestName.trim() === '') return;
+    const newGuest = {
+      id: `guest_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      username: guestName.trim(),
+      isGuest: true,
+    };
+    setMatchPlayers([...matchPlayers, newGuest]);
+    setGuestName('');
+  };
+
+  const addFriendToMatch = (friend: any) => {
+    setMatchPlayers([...matchPlayers, friend]);
+    setIsFriendsModalOpen(false);
+  };
+
+  const removePlayerFromMatch = (playerId: string) => {
+    setMatchPlayers(matchPlayers.filter(p => p.id !== playerId));
+  };
+
+  const addCurrentUserToMatch = () => {
+    if (userProfile && !matchPlayers.some(p => p.id === userProfile.id)) {
+      setMatchPlayers([...matchPlayers, userProfile]);
     }
   };
 
   const handleStart = () => {
       if (isTournament) {
-          // Ensure the current user is part of the tournament if they selected players
-          const playerIdsForTournament = [...new Set([userProfile?.id, ...selectedPlayerIds].filter(Boolean))];
-          const playersForTournament = selectablePlayers.filter(p => playerIdsForTournament.includes(p.id));
-          createTournament(playersForTournament, mode, checkoutMode, cricketMode);
+          // For tournaments, we pass the full player objects
+          createTournament(matchPlayers, mode, checkoutMode, cricketMode);
       } else {
-        console.log('SELECTED', selectedPlayerIds)
-          startMatch(selectedPlayerIds, mode, checkoutMode, cricketMode);
+          startMatch(matchPlayers, mode, checkoutMode, cricketMode);
       }
   };
 
@@ -80,14 +104,14 @@ export const SetupScreen: React.FC = () => {
       });
   };
 
-  const canStart = isTournament ? selectedPlayerIds.length >= 2 : selectedPlayerIds.length > 0;
+  const canStart = isTournament ? matchPlayers.length >= 2 : matchPlayers.length > 0;
   const showCheckoutOptions = mode === GameMode.X01_301 || mode === GameMode.X01_501;
   const showCricketOptions = mode === GameMode.CRICKET;
 
   return (
     <div className="max-w-md mx-auto p-6 space-y-6 pb-20">
       <div className="text-center space-y-2 relative">
-        <h1 className="text-4xl font-bold text-green-800 font-[Roboto_Slab]">GreenDart Pro</h1>
+        <h1 className="text-4xl font-bold text-green-800 font-[Roboto_Slab]">DartCounter Pro</h1>
         <p className="text-slate-500">Setup {isTournament ? 'Tournament' : 'Match'}</p>
       </div>
 
@@ -176,7 +200,7 @@ export const SetupScreen: React.FC = () => {
                       }`}
                   >
                       <span className="flex items-center gap-1"><Trophy size={12}/> Basic</span>
-                      <span className="text-[10px] font-normal opacity-70">Points to You</span>
+                      <span className="text-[10px] font-normal opacity-70">Without points</span>
                   </button>
                   <button
                       onClick={() => setCricketMode('CutThroat')}
@@ -193,51 +217,114 @@ export const SetupScreen: React.FC = () => {
           </div>
       )}
 
-      {/* Player Selection */}
-      <div className="space-y-3">
-        <div className="flex justify-between items-end">
-            <label className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Select Players ({selectedPlayerIds.length}/{isTournament ? '8' : '4'})</label>
+
+      {/* --- Player Management Section --- */}
+      <div className="space-y-3 pt-4 border-t border-slate-100">
+        <label className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Add Guest Player</label>
+        <div className="flex gap-2">
+            <input 
+                type="text"
+                value={guestName}
+                onChange={(e) => setGuestName(e.target.value)}
+                placeholder={isTournament ? "Guests not allowed in tournaments" : "Enter guest name..."}
+                disabled={isTournament}
+                className="flex-1 p-3 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-green-500 focus:border-green-500 disabled:bg-slate-50 disabled:cursor-not-allowed"
+            />
+            <Button onClick={addGuestPlayer} disabled={!guestName.trim() || isTournament} className="h-auto">
+                <Plus size={16} />
+                Add
+            </Button>
         </div>
         
+        {isTournament && (
+            <p className="text-xs text-slate-400 italic">Tournaments require all players to be registered users.</p>
+        )}
+
+        <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setIsFriendsModalOpen(true)} disabled={availableFriends.length === 0} className="flex-1">
+                <UserPlus size={16} className="mr-2" />
+                Add Friend
+            </Button>
+            {userProfile && !matchPlayers.some(p => p.id === userProfile.id) && (
+                <Button variant="outline" onClick={addCurrentUserToMatch} className="flex-1">
+                    <Plus size={16} className="mr-2" />
+                    Add Me
+                </Button>
+            )}
+        </div>
+
+      </div>
+
+      {/* --- Match Roster --- */}
+      <div className="space-y-3 pt-4 border-t border-slate-100">
+        <label className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Players for this Match ({matchPlayers.length}/{isTournament ? '8' : '4'})</label>
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="max-h-60 overflow-y-auto p-2 space-y-2">
-            {selectablePlayers.length === 0 && (
-                <p className="text-center text-slate-400 py-4 text-sm">No active friends. Add friends in the Friends tab.</p>
+            {matchPlayers.length === 0 && (
+                <p className="text-center text-slate-400 py-4 text-sm">Add players to begin.</p>
             )}
-            {selectablePlayers.map(player => (
-              <div 
-                key={player.id}
-                onClick={() => togglePlayer(player.id)}
-                className={`group flex items-center justify-between p-3 rounded-lg cursor-pointer transition-colors ${
-                  selectedPlayerIds.includes(player.id)
-                    ? 'bg-green-100 text-green-900'
-                    : 'hover:bg-slate-50 text-slate-700'
-                }`}
-              >
+            {matchPlayers.map(player => (
+              <div key={player.id} className="group flex items-center justify-between p-3 rounded-lg bg-slate-50 text-slate-800">
                 <div className="flex items-center gap-3">
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${
-                      selectedPlayerIds.includes(player.id) ? 'bg-green-600 text-white' : 'bg-slate-200'
-                  }`}>
+                  <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold bg-slate-200">
                     {(player.username || player.email).substring(0, 2).toUpperCase()}
                   </div>
-                  <span className="font-medium">{player.username || player.email}</span>
+                  <div className="flex flex-col">
+                    <span className="font-medium">{player.username || player.email}</span>
+                    {player.isGuest && <span className="text-xs text-slate-400">Guest</span>}
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                    {selectedPlayerIds.includes(player.id) && <div className="w-2 h-2 rounded-full bg-green-600" />}
-                </div>
+                {/* Allow removing any player, including the current user */}
+                <button onClick={() => removePlayerFromMatch(player.id)} className="p-1.5 rounded-full hover:bg-red-100 text-slate-400 hover:text-red-600 opacity-50 group-hover:opacity-100 transition-opacity">
+                    <Trash2 size={14} />
+                </button>
               </div>
             ))}
           </div>
         </div>
       </div>
 
-      <Button 
-        onClick={handleStart} 
-        disabled={!canStart}
-        className="w-full h-14 text-lg shadow-lg shadow-green-200"
-      >
-        {isTournament ? 'Create Tournament' : 'Start Match'}
-      </Button>
+      {/* --- Friends Modal --- */}
+      {isFriendsModalOpen && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4 animate-in fade-in" onClick={() => setIsFriendsModalOpen(false)}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-center p-4 border-b border-slate-100">
+                <h3 className="font-bold text-slate-800">Add a Friend</h3>
+                <button onClick={() => setIsFriendsModalOpen(false)} className="p-1.5 rounded-full hover:bg-slate-100 text-slate-500">
+                    <X size={18} />
+                </button>
+            </div>
+            <div className="p-2 max-h-80 overflow-y-auto">
+                {availableFriends.length === 0 && (
+                    <p className="text-center text-slate-400 py-8 text-sm">All your friends are already in the match!</p>
+                )}
+                {availableFriends.map(friend => (
+                    <div 
+                        key={friend.id}
+                        onClick={() => addFriendToMatch(friend)}
+                        className="flex items-center gap-3 p-3 rounded-lg cursor-pointer hover:bg-slate-50 text-slate-700"
+                    >
+                        <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold bg-slate-200">
+                            {(friend.username || friend.email).substring(0, 2).toUpperCase()}
+                        </div>
+                        <span className="font-medium">{friend.username || friend.email}</span>
+                    </div>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* --- Start Button --- */}
+      <div className="pt-4">
+        <Button 
+          onClick={handleStart} 
+          disabled={!canStart}
+          className="w-full h-14 text-lg shadow-lg shadow-green-200"
+        >
+          {isTournament ? 'Create Tournament' : 'Start Match'}
+        </Button>
+      </div>
       
       {/* Mini stats preview */}
       {!isTournament && matchHistory.length > 0 && (

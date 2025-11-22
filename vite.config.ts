@@ -10,8 +10,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
       manifest: {
-        name: 'GreenDart Pro',
-        short_name: 'GreenDart',
+        name: 'DartCounter Pro',
+        short_name: 'DartCounter',
         description: 'Your professional darts scoring application.',
         theme_color: '#ffffff',
         background_color: '#f8fafc',

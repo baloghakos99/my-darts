@@ -24,7 +24,7 @@ interface GameContextType {
   activeTournament: Tournament | null;
   tournamentHistory: Tournament[];
   
-  startMatch: (playerIds: string[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => void;
+  startMatch: (players: any[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => void;
   createTournament: (players: any[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => void;
   startTournamentMatch: (matchId: string) => void;
   finishAndSaveTournament: () => void;
@@ -96,11 +96,25 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         return;
       }
       const playerIds = activeMatch.players.map(p => p.playerId);
-      const promises = playerIds.map(id => getDoc(doc(db, 'users', id)));
+      const promises = playerIds.map(id => {
+        // If it's a guest player, don't fetch from DB
+        if (id.startsWith('guest_')) {
+          return Promise.resolve(null); // Return a resolved promise with null
+        }
+        return getDoc(doc(db, 'users', id));
+      });
       const snaps = await Promise.all(promises);
       const profiles = snaps
-        .filter(s => s.exists())
-        .map(s => ({ id: s.id, ...s.data() }));
+        .map((s, index) => {
+          if (s === null) {
+            // For guests, find their original data from the match object
+            const guestPlayer = activeMatch.players.find(p => p.playerId === playerIds[index]);
+            // The username was stored on the initial player object, not in the ID.
+            return { id: playerIds[index], username: guestPlayer?.username || 'Guest', isGuest: true };
+          }
+          if (s.exists()) return { id: s.id, ...s.data() };
+          return null;
+        }).filter(Boolean);
       setMatchPlayerProfiles(profiles);
     };
     fetchProfiles();
@@ -159,13 +173,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
   // --- Game Logic (Matches) ---
 
-  const startMatch = (playerIds: string[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => {
+  const startMatch = (players: any[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => {
     // Player profiles will be fetched by the useEffect hook.
     // We just need the IDs to create the match structure.
     const initialScore = mode === GameMode.CRICKET ? 0 : parseInt(mode, 10);
 
-    const matchPlayers: PlayerScore[] = playerIds.map((id) => ({
-      playerId: id,
+    const matchPlayers: PlayerScore[] = players.map((p) => ({
+      playerId: p.id,
+      username: p.username, // Carry over the username for guests
       currentScore: initialScore,
       cricketMarks: {},
       initialScore: initialScore,
@@ -191,7 +206,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
   const rematchReversed = () => {
     if (!activeMatch) return;
-    const playerIds = activeMatch.players.map(p => p.playerId).reverse();
+    const players = [...activeMatch.players].reverse(); // This will not work as expected if guests are involved, simple reversal of IDs is better
+    const playerIds = activeMatch.players.map(p => ({id: p.playerId, username: p.username})).reverse();
     const mode = activeMatch.mode;
     const checkoutMode = activeMatch.checkoutMode;
     const cricketMode = activeMatch.cricketMode;
@@ -282,8 +298,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     
     const initialScore = mode === GameMode.CRICKET ? 0 : parseInt(mode, 10);
 
-    const matchPlayers: PlayerScore[] = playerIds.map((id) => ({
-      playerId: id,
+    const matchPlayers: PlayerScore[] = playerIds.map((pId) => ({
+      playerId: pId,
+      // Look up the name from the participants list saved on the tournament object.
+      username: activeTournament.participants?.find(p => p.id === pId)?.name,
       currentScore: initialScore,
       cricketMarks: {},
       initialScore: initialScore,
@@ -368,6 +386,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
     if (isCricket) {
         hits.forEach(hit => {
+            // In Standard cricket, we only mark numbers, no points are scored.
+            // In Cut-Throat, we mark numbers AND add points to opponents.
+            // The processCricketHit function handles both, but we can prevent scoring by passing 'Standard'
+            // and then handling points separately if it's Cut-Throat.
             tempPlayers = processCricketHit(tempPlayers, currentPlayer.playerId, hit, cricketMode);
         });
         const p = tempPlayers[turnIndex];
@@ -376,7 +398,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
             const opponents = tempPlayers.filter(pl => pl.playerId !== p.playerId);
             if (cricketMode === 'Standard') {
                 const highestOpponentScore = opponents.reduce((max, pl) => Math.max(max, pl.currentScore), 0);
-                if (p.currentScore >= highestOpponentScore) winnerId = p.playerId;
+                // In standard cricket, you win if you close all numbers and your score is >= opponents.
+                // Since we are enforcing no points, this simplifies to just closing out.
+                // The check is kept for legacy matches but new games will have all scores as 0.
+                if (p.currentScore >= highestOpponentScore) winnerId = p.playerId; 
             } else {
                 if (opponents.length === 0) {
                     winnerId = p.playerId;
@@ -385,6 +410,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
                     if (p.currentScore <= lowestOpponentScore) winnerId = p.playerId;
                 }
             }
+        }
+        // Enforce zero points for Standard Cricket mode after all calculations.
+        if (cricketMode === 'Standard') {
+            tempPlayers.forEach(p => {
+                p.currentScore = 0;
+            });
         }
     } else {
         const startScore = currentPlayer?.currentScore;
@@ -560,6 +591,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     }
 
     setActiveMatch(null);
+    if (activeMatch.tournamentId) {
+        setView('tournament');
+    } else {
+        setView('setup');
+    }
   };
 
   const resumeMatch = () => {};
@@ -573,20 +609,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     });
   };
 
-  const importData = (json: string): boolean => {
-     // Legacy local import not needed with Firebase active, but keeping wrapper for now.
-     // In a Firestore app, "Import" usually implies batch writing to DB.
-     // For now, we disable local import or just log it.
-     console.log("Importing data is currently disabled in cloud mode to prevent overwrites.");
-     return false;
-  };
-
   return (
     <GameContext.Provider value={{ 
         activeMatch, activeTournament, tournamentHistory,
         startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
         addHit, undoLastHit, nextPlayer, matchHistory, endMatch, resumeMatch, 
-        exportData, importData, matchPlayerProfiles
+        exportData, matchPlayerProfiles
     }}>
       {children}
     </GameContext.Provider>

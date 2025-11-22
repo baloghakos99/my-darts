@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Button } from './Button';
-import { Settings } from 'lucide-react';
+import { LogOut, Settings } from 'lucide-react';
 
 interface ProfileScreenProps {
   setView: (view: 'profile' | 'settings' | 'game') => void;
@@ -12,6 +12,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ setView }) => {
   const [username, setUsername] = useState(userProfile?.username || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { signOut } = useAuth();
 
   useEffect(() => {
     setUsername(userProfile?.username || '');
@@ -49,12 +50,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ setView }) => {
           <h2 className="text-xl font-bold text-slate-800">Profile</h2>
           <p className="text-sm text-slate-400">Manage your account and username</p>
         </div>
-        <Button
-          variant="outline"
-          onClick={() => setView('settings')}
-        >
-          <Settings className="mr-2 h-4 w-4" /> Settings
-        </Button>
+        <div className="flex items-center gap-4">
+          <button onClick={() => setView('settings')} className="flex flex-col items-center gap-1 text-xs font-medium text-slate-400 hover:text-slate-600 transition-colors"> 
+            <Settings size={20} />
+            Settings
+          </button>
+          <button onClick={signOut} className="flex flex-col items-center gap-1 text-xs font-medium text-slate-400 hover:text-slate-600 transition-colors"> 
+            <LogOut size={20} />
+            Logout
+          </button>
+        </div>
       </div>
 
       <div className="w-full bg-white rounded-xl border border-slate-200 shadow-sm p-6">
