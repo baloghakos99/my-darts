@@ -2,13 +2,13 @@ import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Button } from './Button';
 
-type GameViewMode = 'per-throw' | 'per-turn';
+type GameViewMode = 'all-in-one' | 'tabs';
 
 export const SettingsScreen: React.FC = () => {
   const { userProfile, updateSettings, profileLoading } = useAuth();
 
-  // Default to 'per-throw' if no setting is saved yet.
-  const currentMethod = userProfile?.settings?.gameViewMode || 'per-throw';
+  // Default to 'tabs' to match the default rendering in App.tsx
+  const currentMethod = userProfile?.settings?.gameViewMode || 'tabs';
 
   const handleMethodChange = async (method: GameViewMode) => {
     if (profileLoading) return;
@@ -32,12 +32,20 @@ export const SettingsScreen: React.FC = () => {
         <div className="space-y-2">
           <p className="text-sm font-medium text-slate-600">Score Entry Method</p>
           <div
-            onClick={() => handleMethodChange('per-throw')}
-            className={`p-3 border rounded-lg cursor-pointer ${currentMethod === 'per-throw' ? 'bg-blue-50 border-blue-500' : 'border-slate-300'}`}
+            onClick={() => handleMethodChange('tabs')}
+            className={`p-4 border-2 rounded-lg cursor-pointer transition-all ${currentMethod === 'tabs' ? 'bg-green-50 border-green-500 ring-2 ring-green-100' : 'border-slate-200 hover:border-slate-300'}`}
           >
-            <p className="font-semibold text-slate-800">Enter Score Per Throw</p>
-            <p className="text-xs text-slate-500">Use the number pad to enter the score for each of your three darts.</p>
+            <p className="font-semibold text-slate-800">Tabs</p>
+            <p className="text-sm text-slate-500">Switch between tabs to access doubles and triples.</p>
           </div>
+          <div
+            onClick={() => handleMethodChange('all-in-one')}
+            className={`p-4 border-2 rounded-lg cursor-pointer transition-all ${currentMethod === 'all-in-one' ? 'bg-green-50 border-green-500 ring-2 ring-green-100' : 'border-slate-200 hover:border-slate-300'}`}
+          >
+            <p className="font-semibold text-slate-800">All-in-One</p>
+            <p className="text-sm text-slate-500">Show all number options on a single screen.</p>
+          </div>
+          
           {/* <div
             onClick={() => handleMethodChange('per-turn')}
             className={`p-3 border rounded-lg cursor-pointer ${currentMethod === 'per-turn' ? 'bg-blue-50 border-blue-500' : 'border-slate-300'}`}

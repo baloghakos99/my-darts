@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { GameProvider, useGame } from './context/GameContext';
 import { SetupScreen } from './components/SetupScreen';
 import { GameScreen } from './components/GameScreen';
-import { StatsScreen } from './components/StatsScreen';
+import { StatsScreen } from './components/StatsScreen'; // Assuming you have a settings context
 import { TournamentScreen } from './components/TournamentScreen';
 import { LayoutGrid, Play, History, Trophy, LogOut, User as UserIcon, Settings } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -12,12 +12,13 @@ import UsernamePrompt from './components/UsernamePrompt';
 import ProfileScreen from './components/ProfileScreen';
 import FriendsScreen from './components/FriendsScreen';
 import SettingsScreen from './components/SettingsScreen';
+import { GameScreen2 } from './components/GameScreen2';
 
-type View = 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends';
+type View = 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends' | 'settings';
 
 const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ view, setView }) => {
   const { activeMatch, activeTournament, resumeMatch } = useGame();
-  const { signOut } = useAuth();
+  const { signOut, userProfile } = useAuth();
 
   // Auto-switch logic
   React.useEffect(() => {
@@ -31,7 +32,12 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
   const renderView = () => {
     if (view === 'game') {
         if (!activeMatch) return <div className="text-center p-10">No active match. Go to Setup.</div>;
-        return <GameScreen />;
+        // Conditionally render based on the setting
+
+        if (userProfile?.settings?.gameViewMode === 'all-in-one') {
+            return <GameScreen2 />;
+        }
+        return <GameScreen />; // Default to tabs view
     }
     if (view === 'tournament') return <TournamentScreen />;
     if (view === 'stats') return <StatsScreen />;

@@ -13,7 +13,7 @@ interface AuthContextType {
   signOut: () => Promise<void>;
   createProfile: (username: string) => Promise<void>;
   updateProfile: (data: { username: string }) => Promise<void>;
-  updateSettings: (data: { gameViewMode: 'per-throw' | 'per-turn' }) => Promise<void>;
+  updateSettings: (data: { gameViewMode: 'all-in-one' | 'tabs' }) => Promise<void>;
   sendFriendRequest: (targetUid: string) => Promise<void>;
   acceptFriendRequest: (fromUid: string) => Promise<void>;
   declineFriendRequest: (fromUid: string) => Promise<void>;
@@ -136,7 +136,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const updateSettings = async (data: { gameViewMode: 'per-throw' | 'per-turn' }) => {
+  const updateSettings = async (data: { gameViewMode: 'all-in-one' | 'tabs' }) => {
     if (!user) throw new Error('No authenticated user');
     const ref = doc(db, 'users', user.uid);
     try {
