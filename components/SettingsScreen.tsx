@@ -2,7 +2,7 @@ import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Button } from './Button';
 
-type GameViewMode = 'all-in-one' | 'tabs';
+type GameViewMode = 'all-in-one' | 'tabs' | 'per-turn';
 
 export const SettingsScreen: React.FC = () => {
   const { userProfile, updateSettings, profileLoading } = useAuth();
@@ -46,13 +46,13 @@ export const SettingsScreen: React.FC = () => {
             <p className="text-sm text-slate-500">Show all number options on a single screen.</p>
           </div>
           
-          {/* <div
+          <div
             onClick={() => handleMethodChange('per-turn')}
             className={`p-3 border rounded-lg cursor-pointer ${currentMethod === 'per-turn' ? 'bg-blue-50 border-blue-500' : 'border-slate-300'}`}
           >
             <p className="font-semibold text-slate-800">Enter Total Score Per Turn</p>
             <p className="text-xs text-slate-500">Type the total score for your turn after all three darts are thrown.</p>
-          </div> */}
+          </div>
         </div>
       </div>
     </div>

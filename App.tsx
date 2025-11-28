@@ -13,6 +13,7 @@ import ProfileScreen from './components/ProfileScreen';
 import FriendsScreen from './components/FriendsScreen';
 import SettingsScreen from './components/SettingsScreen';
 import { GameScreen2 } from './components/GameScreen2';
+import { GameScreen3 } from './components/GameScreen3';
 
 type View = 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends' | 'settings';
 
@@ -36,8 +37,10 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
 
         if (userProfile?.settings?.gameViewMode === 'all-in-one') {
             return <GameScreen2 />;
+        } else if (userProfile?.settings?.gameViewMode === 'all-in-one') {
+          return <GameScreen3 />;
         }
-        return <GameScreen />; // Default to tabs view
+        return <GameScreen />; 
     }
     if (view === 'tournament') return <TournamentScreen />;
     if (view === 'stats') return <StatsScreen />;
