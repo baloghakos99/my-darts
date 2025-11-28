@@ -13,7 +13,7 @@ interface AuthContextType {
   signOut: () => Promise<void>;
   createProfile: (username: string) => Promise<void>;
   updateProfile: (data: { username: string }) => Promise<void>;
-  updateSettings: (data: { gameViewMode: 'all-in-one' | 'tabs' }) => Promise<void>;
+  updateSettings: (data: { gameViewMode: 'all-in-one' | 'tabs' | 'per-turn' }) => Promise<void>;
   sendFriendRequest: (targetUid: string) => Promise<void>;
   acceptFriendRequest: (fromUid: string) => Promise<void>;
   declineFriendRequest: (fromUid: string) => Promise<void>;

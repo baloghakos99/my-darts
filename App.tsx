@@ -37,7 +37,7 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
 
         if (userProfile?.settings?.gameViewMode === 'all-in-one') {
             return <GameScreen2 />;
-        } else if (userProfile?.settings?.gameViewMode === 'all-in-one') {
+        } else if (userProfile?.settings?.gameViewMode === 'per-turn') {
           return <GameScreen3 />;
         }
         return <GameScreen />; 

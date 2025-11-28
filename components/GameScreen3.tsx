@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Undo2, SkipForward, Trophy, Ban, Menu, RotateCcw, LogOut, Shuffle, SkipBack, Delete } from 'lucide-react';
+import { Undo2, SkipForward, Ban, SkipBack, Delete } from 'lucide-react';
 import { ScoreboardX01 } from './ScoreboardX01';
 import { ScoreboardCricket } from './ScoreboardCricket';
 import { GameMode } from '../types';
 import { Button } from './Button';
 import { checkX01Bust } from '../utils/scoring';
 import { useGame } from '../context/GameContext';
+import { MatchFinishedScreen } from './MatchFinishedScreen';
+import { GameHeader } from './GameHeader';
 
 export const GameScreen3: React.FC = () => {
   const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder } = useGame();
@@ -97,77 +99,28 @@ export const GameScreen3: React.FC = () => {
     });
 
     return (
-        <div className="flex flex-col items-center justify-center min-h-[70vh] space-y-8 p-6 text-center animate-in zoom-in-95 duration-300">
-            <div className="w-32 h-32 bg-yellow-100 rounded-full flex items-center justify-center text-yellow-600 shadow-xl ring-8 ring-yellow-50">
-                <Trophy size={64} />
-            </div>
-            <div className="space-y-2">
-                <h2 className="text-4xl font-black text-slate-800 tracking-tight">Match Finished!</h2>
-                <p className="text-xl text-slate-500">Winner</p>
-                <p className="text-3xl font-bold text-green-600 font-[Roboto_Slab]">{winner?.username || 'Unknown'}</p>
-            </div>
-            <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="bg-slate-50 px-4 py-2 text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100">
-                    Final Standings
-                </div>
-                {rankedPlayers.map((p, i) => {
-                    const pName = matchPlayerProfiles.find(pl => pl.id === p.playerId)?.username || 'Unknown';
-                    return (
-                        <div key={p.playerId} className="flex justify-between items-center px-4 py-3 border-b border-slate-50 last:border-0">
-                            <div className="flex items-center gap-3">
-                                <span className="font-mono text-slate-400 text-sm">#{i + 1}</span>
-                                <span className={`font-medium ${i === 0 ? 'text-green-700 font-bold' : 'text-slate-700'}`}>{pName}</span>
-                            </div>
-                            <span className="font-mono font-bold text-slate-800">{p.currentScore}</span>
-                        </div>
-                    );
-                })}
-            </div>
-            <div className="flex flex-col gap-3 w-full max-w-xs">
-                <Button size="lg" onClick={() => { 
-                    endMatch();
-                    restartGame(false);
-                }} className="w-full" variant='outline'>
-                    Rematch
-                </Button>
-                <Button size="lg" onClick={endMatch} className="w-full shadow-green-200">
-                    Finish Match
-                </Button>
-                <Button size="lg" variant="ghost" onClick={undoLastHit} className="w-full text-slate-600">
-                    Go Back & Edit
-                </Button>
-            </div>
-        </div>
+      <MatchFinishedScreen
+        winner={winner}
+        rankedPlayers={rankedPlayers}
+        matchPlayerProfiles={matchPlayerProfiles}
+        endMatch={endMatch}
+        restartGame={restartGame}
+        undoLastHit={undoLastHit}
+      />
     );
   }
 
   return (
     <div className="flex flex-col h-full max-w-5xl mx-auto p-2 sm:p-4">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-baseline gap-2">
-            <h2 className="text-xl font-bold text-slate-800 font-[Roboto_Slab]">{modeLabel}</h2>
-            <span className="text-sm text-slate-400">Round {Math.floor(activeMatch.history.length / activeMatch.players.length) + 1}</span>
-        </div>
-        <div className="relative">
-            <button onClick={() => setIsMenuOpen(!isMenuOpen)} className="p-2 rounded-full hover:bg-slate-100">
-                <Menu size={20} />
-            </button>
-            {isMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-lg border border-slate-200 z-20 animate-in fade-in zoom-in-95">
-                    <button onClick={() => { restartGame(); setIsMenuOpen(false); }} className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-3">
-                        <RotateCcw size={16} /> Restart Match
-                    </button>
-                    <button onClick={() => { rotatePlayerOrder(); setIsMenuOpen(false); }} disabled={activeMatch.history.length > 0} className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed">
-                        <Shuffle size={16} /> Rotate Start Player
-                    </button>
-                    <button onClick={() => { quitGame(); setIsMenuOpen(false); }} className="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 flex items-center gap-3 border-t border-slate-100">
-                        <LogOut size={16} /> Quit Match
-                    </button>
-                </div>
-            )}
-        </div>
-      </div>
+      <GameHeader
+        modeLabel={modeLabel}
+        activeMatch={activeMatch}
+        isMenuOpen={isMenuOpen}
+        setIsMenuOpen={setIsMenuOpen}
+        restartGame={restartGame}
+        rotatePlayerOrder={rotatePlayerOrder}
+        quitGame={quitGame}
+      />
 
       {/* Scoreboard */}
       {activeMatch.mode === GameMode.CRICKET ? (
@@ -178,7 +131,7 @@ export const GameScreen3: React.FC = () => {
       
       {/* Current Turn Feedback */}
       <div className="flex flex-col items-center justify-center mb-4 min-h-[3rem]">
-        <div className="flex gap-2 mb-1">
+        <div className="flex gap-2 mb-1 min-h-[28px]">
             {activeMatch.currentTurnHits.map((h, i) => (
                 <div key={i} className="px-3 py-1 bg-slate-800 text-white text-sm font-bold rounded shadow-sm animate-in fade-in slide-in-from-bottom-2">
                     {h.value}
@@ -190,7 +143,7 @@ export const GameScreen3: React.FC = () => {
                  <Ban size={16} /> BUST
              </div>
         )}
-        {turnLimitReached && !isBust && (
+        {turnLimitReached && !isBust && !activeMatch.isFinished && (
              <div className="text-green-600 font-bold text-xs uppercase tracking-wider animate-pulse">
                  Turn Complete
              </div>
@@ -217,7 +170,7 @@ export const GameScreen3: React.FC = () => {
                 <button onClick={() => handleNumberPress(0)} disabled={isInputDisabled} className="h-16 bg-white rounded-lg text-2xl font-bold text-slate-700 shadow-sm border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
                     0
                 </button>
-                <button onClick={handleEnter} disabled={isInputDisabled} className="h-16 bg-green-600 text-white rounded-lg text-lg font-bold shadow-md hover:bg-green-700 active:scale-95 transition-all flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed">
+                <button onClick={handleEnter} disabled={isInputDisabled} className="h-16 bg-green-600 text-white rounded-lg text-lg font-bold shadow-md hover:bg-green-700 active:scale-95 transition-all flex items-center justify-center disabled:bg-green-600/40 disabled:cursor-not-allowed">
                     Enter
                 </button>
             </div>
@@ -225,7 +178,7 @@ export const GameScreen3: React.FC = () => {
       </div>
 
       {/* Action Bar */}
-      <div className="sticky bottom-0 bg-white/90 backdrop-blur-sm border-t border-slate-200 p-4 -mx-4 sm:mx-0 mt-4 flex gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+      <div className="sticky bottom-0 bg-white/90  backdrop-blur-sm border-t border-slate-200 p-4 -mx-4 sm:mx-0 mt-4 flex gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
         {activeMatch.currentTurnHits.length > 0 ? (
             <Button variant="outline" size="lg" className="flex-1 py-4 text-base" onClick={() => { undoLastHit(); setInputValue(''); }}>
                 <Undo2 className="mr-2 h-5 w-5" /> Undo Last Hit
@@ -243,7 +196,7 @@ export const GameScreen3: React.FC = () => {
         <Button 
             variant="primary" 
             size="lg" 
-            className={`flex-1 py-4 text-base font-bold transition-all ${isInputDisabled ? 'bg-green-700 ring-4 ring-green-100 ring-offset-0 shadow-lg animate-pulse' : 'bg-green-600 hover:bg-green-700'}`}
+            className={`flex-1 py-4 text-base font-bold transition-all ${isInputDisabled && !activeMatch.isFinished ? 'bg-green-700 ring-4 ring-green-100 ring-offset-0 shadow-lg animate-pulse' : 'bg-green-600 hover:bg-green-700'}`}
             onClick={nextPlayer} // The button is only clickable when the turn is complete
             disabled={!isInputDisabled}
         >

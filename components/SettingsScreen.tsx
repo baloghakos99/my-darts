@@ -10,6 +10,8 @@ export const SettingsScreen: React.FC = () => {
   // Default to 'tabs' to match the default rendering in App.tsx
   const currentMethod = userProfile?.settings?.gameViewMode || 'tabs';
 
+  console.log('____', currentMethod)
+
   const handleMethodChange = async (method: GameViewMode) => {
     if (profileLoading) return;
     try {
@@ -48,7 +50,7 @@ export const SettingsScreen: React.FC = () => {
           
           <div
             onClick={() => handleMethodChange('per-turn')}
-            className={`p-3 border rounded-lg cursor-pointer ${currentMethod === 'per-turn' ? 'bg-blue-50 border-blue-500' : 'border-slate-300'}`}
+            className={`p-4 border-2 rounded-lg cursor-pointer transition-all ${currentMethod === 'per-turn' ? 'bg-green-50 border-green-500 ring-2 ring-green-100' : 'border-slate-200 hover:border-slate-300'}`}
           >
             <p className="font-semibold text-slate-800">Enter Total Score Per Turn</p>
             <p className="text-xs text-slate-500">Type the total score for your turn after all three darts are thrown.</p>
