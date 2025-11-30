@@ -14,6 +14,7 @@ import FriendsScreen from './components/FriendsScreen';
 import SettingsScreen from './components/SettingsScreen';
 import { GameScreen2 } from './components/GameScreen2';
 import { GameScreen3 } from './components/GameScreen3';
+import { GameScreenCricket } from './components/GameScreenCricket';
 
 type View = 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends' | 'settings';
 
@@ -32,8 +33,13 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
 
   const renderView = () => {
     if (view === 'game') {
+      console.log('activeMatch:', activeMatch)
         if (!activeMatch) return <div className="text-center p-10">No active match. Go to Setup.</div>;
         // Conditionally render based on the setting
+
+        if(activeMatch.mode === 'Cricket'){
+          return <GameScreenCricket />;
+        }
 
         if (userProfile?.settings?.gameViewMode === 'all-in-one') {
             return <GameScreen2 />;

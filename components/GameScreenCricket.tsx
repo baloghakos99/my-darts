@@ -1,0 +1,196 @@
+import React, { useMemo } from 'react';
+import { Undo2, SkipForward, SkipBack } from 'lucide-react';
+import { Button } from './Button';
+import { useGame } from '../context/GameContext';
+import { MatchFinishedScreen } from './MatchFinishedScreen';
+import { GameHeader } from './GameHeader';
+
+export const GameScreenCricket: React.FC = () => {
+  const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder, isMenuOpen, setIsMenuOpen } = useGame();
+
+  const modeLabel = useMemo(() => {
+      if (!activeMatch) return '';
+      return activeMatch.cricketMode === 'CutThroat' ? 'Cricket (Counter)' : 'Cricket (Basic)';
+  }, [activeMatch?.cricketMode]);
+
+  if (!activeMatch) return null;
+
+  // Calculate turn state to disable inputs
+  const turnLimitReached = activeMatch.currentTurnHits.length >= 3;
+  const isInputDisabled = turnLimitReached;
+
+  // Win state
+  if (activeMatch.isFinished) {
+    const winner = matchPlayerProfiles.find(p => p.id === activeMatch.winnerId);
+    // Sort players by score/rank for final display
+    const rankedPlayers = [...activeMatch.players].sort((a, b) => {
+        // For Cricket, Standard=Highest, CutThroat=Lowest
+        if (activeMatch.cricketMode !== 'CutThroat') {
+            return b.currentScore - a.currentScore; 
+        }
+        return a.currentScore - b.currentScore;
+    });
+
+    return (
+      <MatchFinishedScreen
+        winner={winner}
+        rankedPlayers={rankedPlayers}
+        matchPlayerProfiles={matchPlayerProfiles}
+        endMatch={endMatch}
+        restartGame={restartGame}
+        undoLastHit={undoLastHit}
+      />
+    );
+  }
+
+  const cricketNumbers = [20, 19, 18, 17, 16, 15, 25]; // 25 is Bull
+
+  const renderPlayerColumn = (player: typeof activeMatch.players[0], index: number) => {
+    const profile = matchPlayerProfiles.find(p => p.id === player.playerId);
+    const isActive = activeMatch.currentTurnIndex === index;
+
+    return (
+      // When active, we add a subtle glow effect instead of changing the background, so hit markers are visible.
+      <div key={player.playerId} className={`flex flex-col border-r border-slate-200 last:border-r-0 transition-all ${isActive ? 'bg-green-50 shadow-lg ring-2 ring-green-200' : 'bg-white'}`}>
+        {/* Header */}
+        <div className="p-2 sm:p-3 border-b border-slate-200 text-center">
+          <h3 className="font-bold text-slate-800 truncate text-base">{profile?.username || `Player ${index + 1}`}</h3>
+          <p className="font-mono font-bold text-4xl text-slate-900">{player.currentScore}</p>
+        </div>
+        {/* Hit Markers */}
+        <div className="flex-1">
+          {cricketNumbers.map(num => {
+            const hits = player.cricketMarks && player.cricketMarks[num] || 0;
+            const isNumberClosed = activeMatch.players.every(p => (p.cricketMarks?.[num] || 0) >= 3);
+            return (
+              <div key={num} className={`flex items-center justify-center h-10 border-b border-slate-200 last:border-b-0 transition-colors ${isNumberClosed ? 'bg-slate-100' : ''}`}>
+                <div className="flex gap-1.5">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className={`w-2 h-5 rounded-full transition-all ${hits > i ? 'bg-green-500' : 'bg-slate-200'}`}
+                    ></div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {/* Footer */}
+        <div className="p-2 border-t border-slate-200 text-center bg-slate-50">
+          <p className="text-xs text-slate-500">MPR</p>
+          <p className="font-bold text-slate-800 text-lg">{player.marksPerRound?.toFixed(2)}</p>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="flex flex-col h-full max-w-5xl mx-auto p-2 sm:p-4">
+      <GameHeader
+        modeLabel={modeLabel}
+        activeMatch={activeMatch}
+        isMenuOpen={isMenuOpen}
+        setIsMenuOpen={setIsMenuOpen}
+        restartGame={restartGame}
+        rotatePlayerOrder={rotatePlayerOrder}
+        quitGame={quitGame}
+        turnTotal={activeMatch.currentTurnHits.reduce((sum, h) => sum + (h.value * h.multiplier), 0)}
+      />
+
+            {/* Current Turn Feedback */}
+      <div className="flex flex-col items-center justify-center my-2 min-h-[24px]">
+        <div className="flex gap-1.5 mb-0.5 min-h-[24px] items-center">
+            {activeMatch.currentTurnHits.map((h, i) => (
+                <div key={i} className="px-2 py-0.5 bg-slate-800 text-white text-xs font-bold rounded shadow-sm animate-in fade-in slide-in-from-bottom-2">
+                    {h.value === 0 ? 'MISS' : (h.isBull ? (h.multiplier === 2 ? 'DB' : 'SB') : (h.multiplier === 3 ? 'T' : h.multiplier === 2 ? 'D' : '') + h.value)}
+                </div>
+            ))}
+             {activeMatch.currentTurnHits.length === 0 && (
+                <span className="text-slate-400 text-xs italic">Throw your darts...</span>
+            )}
+        </div>
+        {turnLimitReached && !activeMatch.isFinished && (
+             <div className="text-green-600 font-bold text-xs uppercase tracking-wider animate-pulse">
+                 Turn Complete
+             </div>
+        )}
+      </div>
+
+      {/* Main Grid: Inputs + Player Scoreboard Columns */}
+      <div className="my-4 bg-red border border-slate-200 rounded-lg shadow-sm overflow-hidden flex-1 flex flex-col">
+        <div
+          className="grid overflow-x-auto"
+          style={{ gridTemplateColumns: `120px repeat(${activeMatch.players.length}, minmax(110px, 1fr))` }}>
+          {/* Input Column */}
+          <div className="flex flex-col border-r border-slate-200 bg-slate-50/50">
+            {/* Header */}
+            <div className="p-2 sm:p-3 border-b border-slate-200 text-center flex flex-col justify-center gap-1.5 h-[89px]">
+              <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isInputDisabled}
+                  onClick={() => addHit({ value: 0, multiplier: 1, isBull: false, timestamp: Date.now() })}
+              >
+                  Miss
+              </Button>
+              {activeMatch.currentTurnHits.length > 0 ? (
+                  <Button variant="outline" size="sm" onClick={undoLastHit}>
+                      <Undo2 className="mr-1.5 h-4 w-4" /> Undo
+                  </Button>
+              ) : (
+                  <Button variant="outline" size="sm" onClick={rewindToPreviousTurn} disabled={activeMatch.history.length === 0}>
+                      <SkipBack className="mr-1.5 h-4 w-4" /> Prev. Turn
+                  </Button>
+              )}
+            </div>
+            {/* Input Buttons */}
+            <div className="flex-1">
+              {cricketNumbers.map(num => (
+                <div key={num} className={`flex items-center justify-center h-10 border-b border-slate-200 last:border-b-0 px-2 transition-colors ${activeMatch.players.every(p => (p.cricketMarks?.[num] || 0) >= 3) ? 'bg-slate-100' : ''}`}>
+                  <div className="grid grid-cols-3 gap-1 w-full">
+                    {[1, 2, 3].map(multiplier => {
+                      if (num === 25 && multiplier === 3) return <div key={multiplier}></div>; // No T25
+                      const isBull = num === 25;
+                      const label = isBull ? (multiplier === 1 ? '25' : 'BULL') : `${multiplier > 1 ? (multiplier === 2 ? 'D' : 'T') : ''}${num}`;
+                      const isNumberClosed = activeMatch.players.every(p => (p.cricketMarks?.[num] || 0) >= 3);
+                      const isDisabled = isInputDisabled || isNumberClosed;
+                      return (
+                        <button
+                          key={multiplier}
+                          disabled={isDisabled}
+                          onClick={() => addHit({ value: num, multiplier, isBull, timestamp: Date.now() })}
+                          className={`text-xs font-semibold rounded py-1 transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                            isInputDisabled ? 'bg-slate-200 text-slate-500' :
+                            isBull ? (multiplier === 1 ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-800 hover:bg-red-200') :
+                            'bg-white hover:bg-slate-100 border border-slate-200'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+            {/* Footer */}
+            <div className="p-2 border-t border-slate-200 bg-slate-50/50 flex items-center justify-center h-[33px]">
+              <Button 
+                variant="primary" 
+                className={`w-full font-bold transition-all h-[30px] ${isInputDisabled && !activeMatch.isFinished ? 'bg-green-700 ring-4 ring-green-100 ring-offset-0 shadow-lg animate-pulse' : 'bg-green-600 hover:bg-green-700'}`} 
+                onClick={nextPlayer}
+              >
+                Next <SkipForward className="ml-1.5 h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+          {activeMatch.players.map(renderPlayerColumn)}
+        </div>
+      </div>
+      
+
+
+    </div>
+  );
+};

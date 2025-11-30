@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Undo2, SkipForward, Ban, SkipBack, Delete } from 'lucide-react';
 import { ScoreboardX01 } from './ScoreboardX01';
-import { ScoreboardCricket } from './ScoreboardCricket';
 import { GameMode } from '../types';
 import { Button } from './Button';
 import { checkX01Bust } from '../utils/scoring';
@@ -16,15 +15,11 @@ export const GameScreen3: React.FC = () => {
 
   // Helper for display mode label
   const modeLabel = useMemo(() => {
-      if (!activeMatch) return '';
-      if (activeMatch.mode === GameMode.CRICKET) {
-          return activeMatch.cricketMode === 'CutThroat' ? 'Cricket (Counter)' : 'Cricket (Basic)';
-      }
-      return `${activeMatch.mode} (${activeMatch.checkoutMode === 'Double' ? 'DO' : 'SO'})`;
-  }, [activeMatch?.mode, activeMatch?.checkoutMode, activeMatch?.cricketMode]);
+    if (!activeMatch) return '';
+    return `${activeMatch.mode} (${activeMatch.checkoutMode === 'Double' ? 'DO' : 'SO'})`;
+  }, [activeMatch?.mode, activeMatch?.checkoutMode]);
 
   const playerAverages = useMemo(() => {
-    if (!activeMatch || activeMatch.mode === GameMode.CRICKET) return {};
     const averages: { [playerId: string]: number } = {};
     activeMatch.players.forEach(player => {
         const playerTurns = activeMatch.history.filter(turn => turn.playerId === player.playerId);
@@ -92,9 +87,6 @@ export const GameScreen3: React.FC = () => {
   if (activeMatch.isFinished) {
     const winner = matchPlayerProfiles.find(p => p.id === activeMatch.winnerId);
     const rankedPlayers = [...activeMatch.players].sort((a, b) => {
-        if (activeMatch.mode === GameMode.CRICKET && activeMatch.cricketMode !== 'CutThroat') {
-            return b.currentScore - a.currentScore; 
-        }
         return a.currentScore - b.currentScore;
     });
 
@@ -123,11 +115,7 @@ export const GameScreen3: React.FC = () => {
       />
 
       {/* Scoreboard */}
-      {activeMatch.mode === GameMode.CRICKET ? (
-          <ScoreboardCricket players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} />
-      ) : (
-          <ScoreboardX01 players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} playerAverages={playerAverages} />
-      )}
+      <ScoreboardX01 players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} playerAverages={playerAverages} />
       
       {/* Current Turn Feedback */}
       <div className="flex flex-col items-center justify-center mb-4 min-h-[3rem]">

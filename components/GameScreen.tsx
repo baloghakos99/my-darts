@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Undo2, SkipForward, Ban, SkipBack } from 'lucide-react';
 import { ScoreboardX01 } from './ScoreboardX01';
-import { ScoreboardCricket } from './ScoreboardCricket';
 import { GameMode } from '../types';
 import { Button } from './Button';
 import { checkX01Bust } from '../utils/scoring';
@@ -17,16 +16,11 @@ export const GameScreen: React.FC = () => {
   // Helper for display mode label
   // FIX: Moved useMemo above the conditional return to prevent React Hook Error #300
   const modeLabel = useMemo(() => {
-      if (!activeMatch) return '';
-      if (activeMatch.mode === GameMode.CRICKET) {
-          return activeMatch.cricketMode === 'CutThroat' ? 'Cricket (Counter)' : 'Cricket (Basic)';
-      }
-      return `${activeMatch.mode} (${activeMatch.checkoutMode === 'Double' ? 'DO' : 'SO'})`;
-  }, [activeMatch?.mode, activeMatch?.checkoutMode, activeMatch?.cricketMode]);
+    if (!activeMatch) return '';
+    return `${activeMatch.mode} (${activeMatch.checkoutMode === 'Double' ? 'DO' : 'SO'})`;
+  }, [activeMatch?.mode, activeMatch?.checkoutMode]);
 
   const playerAverages = useMemo(() => {
-    if (!activeMatch || activeMatch.mode === GameMode.CRICKET) return {};
-
     const averages: { [playerId: string]: number } = {};
 
     activeMatch.players.forEach(player => {
@@ -51,7 +45,7 @@ export const GameScreen: React.FC = () => {
 
   // Calculate turn state to disable inputs
   const turnLimitReached = activeMatch.currentTurnHits.length >= 3;
-  const turnStartScore = activeMatch.turnStartPlayers[activeMatch.currentTurnIndex]?.currentScore;
+  const turnStartScore = activeMatch.turnStartPlayers[activeMatch.currentTurnIndex]?.currentScore; // FIX: Added optional chaining
   const isBust = activeMatch.mode !== GameMode.CRICKET && checkX01Bust(turnStartScore, activeMatch.currentTurnHits, activeMatch.checkoutMode);
   
   const isInputDisabled = turnLimitReached || isBust;
@@ -61,10 +55,6 @@ export const GameScreen: React.FC = () => {
     const winner = matchPlayerProfiles.find(p => p.id === activeMatch.winnerId);
     // Sort players by score/rank for final display
     const rankedPlayers = [...activeMatch.players].sort((a, b) => {
-        // For X01, lowest score is best (0). For Cricket, Standard=Highest, CutThroat=Lowest
-        if (activeMatch.mode === GameMode.CRICKET && activeMatch.cricketMode !== 'CutThroat') {
-            return b.currentScore - a.currentScore; 
-        }
         return a.currentScore - b.currentScore;
     });
 
@@ -82,14 +72,10 @@ export const GameScreen: React.FC = () => {
 
   // Render Keypads
   const renderNumberGrid = (multiplier: 1 | 2 | 3) => {
-    const isCricket = activeMatch.mode === GameMode.CRICKET;
-    // For Cricket, show only target numbers (20-15) in descending order
-    const nums = isCricket 
-        ? [20, 19, 18, 17, 16, 15]
-        : Array.from({ length: 20 }, (_, i) => i + 1);
+    const nums = Array.from({ length: 20 }, (_, i) => i + 1);
         
     return (
-      <div className={`grid ${isCricket ? 'grid-cols-3' : 'grid-cols-5'} gap-1.5 sm:gap-2`}>
+      <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
         {nums.map(num => (
           <button
             key={num}
@@ -105,19 +91,6 @@ export const GameScreen: React.FC = () => {
             {multiplier === 1 ? num : multiplier === 2 ? `D${num}` : `T${num}`}
           </button>
         ))}
-        {/* Miss Button for Cricket Singles */}
-        {isCricket && multiplier === 1 && (
-            <button
-                disabled={isInputDisabled}
-                onClick={() => addHit({ value: 0, multiplier: 1, isBull: false, timestamp: Date.now() })}
-                className={`leading-tight
-                    col-span-3 h-12 sm:h-14 rounded-md font-bold text-lg shadow-sm transition-all border border-slate-200 text-slate-400 mt-2
-                    ${isInputDisabled ? 'opacity-40 cursor-not-allowed bg-slate-100' : 'bg-slate-50 hover:bg-slate-100 active:scale-95'}
-                `}
-            >
-                MISS
-            </button>
-        )}
       </div>
     );
   };
@@ -136,11 +109,7 @@ export const GameScreen: React.FC = () => {
       />
 
       {/* Scoreboard */}
-      {activeMatch.mode === GameMode.CRICKET ? (
-          <ScoreboardCricket players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} />
-      ) : (
-          <ScoreboardX01 players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} playerAverages={playerAverages} />
-      )}
+      <ScoreboardX01 players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} playerAverages={playerAverages} />
       
       {/* Current Turn Feedback */}
       <div className="flex flex-col items-center justify-center mb-4 min-h-[3rem]">
