@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid'; 
 import { GameMode, Hit, Match, MatchSummary, PlayerScore, Tournament, TournamentMatch, Turn, CheckoutMode, CricketMode } from '../types'; // Make sure Turn in types.ts includes turnStartPlayers
+import { useAuth } from './AuthContext'; // Import useAuth
 import { calculateX01Remaining, checkX01Bust, processCricketHit, CRICKET_NUMBERS } from '../utils/scoring';
 
 // Firebase Imports
@@ -13,7 +14,10 @@ import {
   onSnapshot, 
   query, 
   orderBy,
-  getDoc, 
+  where,
+  limit,
+  getDoc,
+  getDocs,
   updateDoc,
   setDoc,
 } from 'firebase/firestore';
@@ -79,10 +83,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     return null;
   });
 
-  const [activeTournament, setActiveTournament] = useState<Tournament | null>(() => {
-    const saved = localStorage.getItem('darts_active_tournament');
-    return saved ? JSON.parse(saved) : null;
-  });
+  const { user } = useAuth(); // Get current user from AuthContext
+
+  const [activeTournamentId, setActiveTournamentId] = useState<string | null>(null);
+  const [activeTournament, setActiveTournament] = useState<Tournament | null>(null);
 
   const [matchPlayerProfiles, setMatchPlayerProfiles] = useState<any[]>([]);
 
@@ -163,11 +167,84 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     else localStorage.removeItem('darts_active_match');
   }, [activeMatch]);
 
+  // NEW: Effect to load activeTournamentId from localStorage or Firestore
   useEffect(() => {
-    if (activeTournament) localStorage.setItem('darts_active_tournament', JSON.stringify(activeTournament));
-    else localStorage.removeItem('darts_active_tournament');
-  }, [activeTournament]);
+    const loadActiveTournamentId = async () => {
+      if (!user) {
+        setActiveTournamentId(null);
+        localStorage.removeItem('darts_active_tournament_id');
+        return;
+      }
 
+      // 1. First, try to load from localStorage
+      const savedId = localStorage.getItem('darts_active_tournament_id');
+      if (savedId) {
+        const docRef = doc(db, 'tournaments', savedId);
+        const docSnap = await getDoc(docRef);
+        // Validate if this tournament still exists, is active, and user is a participant
+        if (docSnap.exists() && docSnap.data()?.playerIds?.includes(user.uid) && docSnap.data()?.status === 'active') {
+          setActiveTournamentId(savedId);
+          return; // Found a valid active tournament from localStorage
+        } else {
+          // If saved tournament is invalid or finished, clear it
+          localStorage.removeItem('darts_active_tournament_id');
+        }
+      }
+
+      // 2. If no valid saved ID, query Firestore for the latest active tournament for the user
+      // This query was causing an index error. We will fetch all active tournaments for the user
+      // and sort/filter on the client to avoid needing a complex composite index.
+      const q = query(
+        collection(db, 'tournaments'),
+        where('playerIds', 'array-contains', user.uid),
+        where('status', '==', 'active')
+      );
+      const querySnapshot = await getDocs(q);
+      if (!querySnapshot.empty) {
+        // Sort by date descending on the client
+        const tournaments = querySnapshot.docs.map(doc => ({ id: doc.id, dateCreated: doc.data().dateCreated, ...doc.data() }));
+        tournaments.sort((a, b) => new Date(b.dateCreated).getTime() - new Date(a.dateCreated).getTime());
+        
+        const latestTournamentId = tournaments[0].id;
+        setActiveTournamentId(latestTournamentId); // Set the ID of the most recent one
+        localStorage.setItem('darts_active_tournament_id', latestTournamentId); // Persist this found ID
+      } else {
+        setActiveTournamentId(null); // No active tournament found for user
+        localStorage.removeItem('darts_active_tournament_id'); // Ensure no stale ID
+      }
+    };
+
+    loadActiveTournamentId();
+  }, [user]); // Rerun when user changes (login/logout)
+
+  // NEW: Firestore listener for the active tournament
+  useEffect(() => {
+    if (activeTournamentId) {
+      const unsubscribe = onSnapshot(doc(db, 'tournaments', activeTournamentId), (docSnap) => {
+        if (docSnap.exists()) {
+          setActiveTournament({ id: docSnap.id, ...docSnap.data() } as Tournament);
+        } else {
+          // If the document no longer exists (e.g., deleted), clear active tournament
+          setActiveTournament(null);
+          setActiveTournamentId(null); // Also clear the ID from local storage
+        }
+      }, (err) => {
+        console.error('Active tournament snapshot error:', err);
+        // Handle error, maybe clear active tournament if permission denied or other issues
+        setActiveTournament(null);
+        setActiveTournamentId(null);
+      });
+      return () => unsubscribe();
+    } else {
+      setActiveTournament(null); // No active tournament ID, so clear active tournament state
+    }
+  }, [activeTournamentId]);
+
+  // NEW: Persist only the activeTournamentId, not the full object. This effect now depends on activeTournamentId state.
+  useEffect(() => {
+    if (activeTournamentId) localStorage.setItem('darts_active_tournament_id', activeTournamentId);
+    else localStorage.removeItem('darts_active_tournament_id');
+  }, [activeTournamentId]);
 
   // --- Actions ---
 
@@ -202,6 +279,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     };
 
     setActiveMatch(newMatch);
+    setActiveTournamentId(activeTournament.id); // NEW: Ensure activeTournamentId is set
   };
 
   const rematchReversed = () => {
@@ -255,7 +333,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
   // --- Game Logic (Tournaments) ---
 
-  const createTournament = (players: any[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => {
+  const createTournament = async (players: any[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => {
     const playerIds = players.map(p => p.id);
     const matches: TournamentMatch[] = [];
     for (let i = 0; i < playerIds.length; i++) {
@@ -284,7 +362,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       matches
     };
 
-    setActiveTournament(newTournament);
+    try {
+      await setDoc(doc(db, 'tournaments', newTournament.id), newTournament);
+    } catch (e) {
+      console.error("Error creating tournament:", e);
+    }
+
+    setActiveTournamentId(newTournament.id); // NEW: Set the ID to trigger listener
     setActiveMatch(null);
   };
 
@@ -329,6 +413,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     };
 
     setActiveMatch(newMatch);
+    setActiveTournamentId(activeTournament.id); // NEW: Ensure activeTournamentId is set
   };
 
   const finishAndSaveTournament = async () => {
@@ -351,14 +436,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         await setDoc(doc(db, 'tournaments', finishedTournament.id), finishedTournament);
     }
     setView('setup');
-    setActiveTournament(null);
+    setActiveTournamentId(null); // NEW: Clear the active tournament ID
     setActiveMatch(null);
   };
 
   const quitTournament = () => {
     if (window.confirm('Are you sure you want to quit this tournament? It will not be saved.')) {
-      setActiveTournament(null);
       setView('setup');
+      setActiveTournamentId(null); // NEW: Clear the active tournament ID
     }
   };
 
@@ -586,11 +671,18 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
         const isTournamentFinished = updatedMatches.every(m => m.status === 'finished');
 
-        setActiveTournament({
-            ...activeTournament,
+        // The activeTournament state is now managed by the Firestore listener,
+        // so we don't need to call setActiveTournament directly here.
+        // The updateDoc will trigger the listener, which will then update the state.
+        const updatedTournamentData = {
             status: isTournamentFinished ? 'finished' : 'active',
             matches: updatedMatches
-        });
+        };
+        try {
+          await updateDoc(doc(db, 'tournaments', activeTournament.id), { matches: updatedMatches, status: isTournamentFinished ? 'finished' : 'active' });
+        } catch (e) {
+          console.error("Error updating tournament match results:", e);
+        }
     }
 
     if(rematch){
@@ -610,10 +702,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
   const exportData = () => {
     return JSON.stringify({
-        matchHistory,
-        tournamentHistory,
-        activeMatch,
-        activeTournament
+        matchHistory, // Keep match history for export
+        tournamentHistory, // Keep tournament history for export
+        activeMatch, // Active match is still local state
+        // activeTournament is now fetched from DB, so no need to export it from local state
     });
   };
 

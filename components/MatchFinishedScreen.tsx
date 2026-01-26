@@ -13,6 +13,7 @@ interface MatchFinishedScreenProps {
   matchPlayerProfiles: UserProfile[];
   endMatch: (rematch?: boolean) => void;
   undoLastHit: () => void;
+  isTournamentMatch: boolean;
 }
 
 export const MatchFinishedScreen: React.FC<MatchFinishedScreenProps> = ({
@@ -21,6 +22,7 @@ export const MatchFinishedScreen: React.FC<MatchFinishedScreenProps> = ({
   matchPlayerProfiles,
   endMatch,
   undoLastHit,
+  isTournamentMatch,
 }) => {
   return (
     <div className="flex flex-col items-center justify-center min-h-[70vh] space-y-8 p-6 text-center animate-in zoom-in-95 duration-300">
@@ -50,7 +52,9 @@ export const MatchFinishedScreen: React.FC<MatchFinishedScreenProps> = ({
             })}
         </div>
         <div className="flex flex-col gap-3 w-full max-w-xs">
-            <Button size="lg" onClick={() => endMatch(true)} className="w-full shadow-lg shadow-green-200">Rematch</Button>
+            {!isTournamentMatch && (
+              <Button size="lg" onClick={() => endMatch(true)} className="w-full shadow-lg shadow-green-200">Rematch</Button>
+            )}
             <Button size="lg" variant="outline" onClick={()=>endMatch()} className="w-full">Finish Match</Button>
             <Button size="lg" variant="ghost" onClick={undoLastHit} className="w-full text-slate-600">Go Back & Edit</Button>
         </div>

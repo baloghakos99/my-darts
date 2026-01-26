@@ -67,6 +67,7 @@ export const GameScreenCricket: React.FC = () => {
         matchPlayerProfiles={matchPlayerProfiles}
         endMatch={endMatch}
         undoLastHit={undoLastHit}
+        isTournamentMatch={!!activeMatch.tournamentId}
       />
     );
   }

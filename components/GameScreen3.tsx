@@ -97,6 +97,7 @@ export const GameScreen3: React.FC = () => {
         matchPlayerProfiles={matchPlayerProfiles}
         endMatch={endMatch}
         undoLastHit={undoLastHit}
+        isTournamentMatch={!!activeMatch.tournamentId}
       />
     );
   }

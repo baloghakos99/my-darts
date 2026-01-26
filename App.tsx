@@ -119,9 +119,9 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
           </div>
           <div className="flex gap-6">
             <button onClick={() => setView('setup')} className={`font-medium hover:text-green-600 ${view === 'setup' ? 'text-green-600' : 'text-slate-500'}`}>Lobby</button>
-            {activeTournament && (
+            {/* {activeTournament && ( */}
                 <button onClick={() => setView('tournament')} className={`font-medium hover:text-green-600 ${view === 'tournament' ? 'text-green-600' : 'text-slate-500'}`}>Tournament</button>
-            )}
+            {/* )} */}
             <button onClick={() => setView('game')} disabled={!activeMatch || activeMatch.isFinished} className={`font-medium hover:text-green-600 disabled:opacity-50 ${view === 'game' ? 'text-green-600' : 'text-slate-500'}`}>Current Match</button>
             <button onClick={() => setView('stats')} className={`font-medium hover:text-green-600 ${view === 'stats' ? 'text-green-600' : 'text-slate-500'}`}>Statistics</button>
             <button onClick={() => setView('profile')} className="font-medium text-slate-500 hover:text-green-600">Profile</button>
