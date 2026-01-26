@@ -4,9 +4,10 @@ import { useGame } from '../context/GameContext'; // Note: addPlayer/deletePlaye
 import { useAuth } from '../context/AuthContext';
 import { GameMode, CheckoutMode, CricketMode } from '../types';
 import { Button } from './Button';
-import { Users, Trophy, Plus, Trash2, Medal, Target, Zap, Scale, UserPlus, X } from 'lucide-react';
+import { Users, Trophy, Plus, Trash2, Medal, Target, Zap, Scale, UserPlus, X, GripVertical, Crown } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 
 export const SetupScreen: React.FC = () => {
   const { userProfile } = useAuth();
@@ -92,6 +93,18 @@ export const SetupScreen: React.FC = () => {
       }
   };
 
+  const onDragEnd = (result: DropResult) => {
+    // dropped outside the list
+    if (!result.destination) {
+      return;
+    }
+
+    const items = Array.from(matchPlayers);
+    const [reorderedItem] = items.splice(result.source.index, 1);
+    items.splice(result.destination.index, 0, reorderedItem);
+
+    setMatchPlayers(items);
+  };
   const handleExport = () => {
       const data = exportData();
       navigator.clipboard.writeText(data).then(() => {
@@ -238,7 +251,7 @@ export const SetupScreen: React.FC = () => {
         <div className="flex gap-2">
             <Button variant="outline" onClick={() => setIsFriendsModalOpen(true)} disabled={availableFriends.length === 0} className="flex-1">
                 <UserPlus size={16} className="mr-2" />
-                Add Friend
+                 Add friend to lobby
             </Button>
             {userProfile && !matchPlayers.some(p => p.id === userProfile.id) && (
                 <Button variant="outline" onClick={addCurrentUserToMatch} className="flex-1">
@@ -254,28 +267,48 @@ export const SetupScreen: React.FC = () => {
       <div className="space-y-3 pt-4 border-t border-slate-100">
         <label className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Players for this Match ({matchPlayers.length}/{isTournament ? '8' : '4'})</label>
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="max-h-60 overflow-y-auto p-2 space-y-2">
-            {matchPlayers.length === 0 && (
-                <p className="text-center text-slate-400 py-4 text-sm">Add players to begin.</p>
-            )}
-            {matchPlayers.map(player => (
-              <div key={player.id} className="group flex items-center justify-between p-3 rounded-lg bg-slate-50 text-slate-800">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold bg-slate-200">
-                    {(player.username || player.email).substring(0, 2).toUpperCase()}
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="font-medium">{player.username || player.email}</span>
-                    {player.isGuest && <span className="text-xs text-slate-400">Guest</span>}
-                  </div>
+          <DragDropContext onDragEnd={onDragEnd}>
+            <Droppable droppableId="players">
+              {(provided) => (
+                <div {...provided.droppableProps} ref={provided.innerRef} className="max-h-60 overflow-y-auto p-2 space-y-2">
+                  {matchPlayers.length === 0 && (
+                      <p className="text-center text-slate-400 py-4 text-sm">Add players to begin.</p>
+                  )}
+                  {matchPlayers.map((player, index) => (
+                    <Draggable key={player.id} draggableId={player.id} index={index}>
+                      {(provided, snapshot) => (
+                        <div
+                          ref={provided.innerRef}
+                          {...provided.draggableProps}
+                          className={`group flex items-center justify-between p-3 rounded-lg bg-slate-50 text-slate-800 transition-shadow ${snapshot.isDragging ? 'shadow-lg' : ''}`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <div {...provided.dragHandleProps} className="cursor-grab text-slate-300 hover:text-slate-500">
+                              <GripVertical size={18} />
+                            </div>
+                            <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold bg-slate-200">
+                              {(player.username || player.email).substring(0, 2).toUpperCase()}
+                            </div>
+                            <div className="flex flex-col">
+                              <span className="font-medium">{player.username || player.email}</span>
+                              {player.isGuest && <span className="text-xs text-slate-400">Guest</span>}
+                              {index === 0 && (
+                                <span className="text-xs text-yellow-600 font-bold flex items-center gap-1"><Crown size={12} /> Starting Player</span>
+                              )}
+                            </div>
+                          </div>
+                          <button onClick={() => removePlayerFromMatch(player.id)} className="p-1.5 rounded-full hover:bg-red-100 text-slate-400 hover:text-red-600 opacity-50 group-hover:opacity-100 transition-opacity">
+                              <Trash2 size={14} />
+                          </button>
+                        </div>
+                      )}
+                    </Draggable>
+                  ))}
+                  {provided.placeholder}
                 </div>
-                {/* Allow removing any player, including the current user */}
-                <button onClick={() => removePlayerFromMatch(player.id)} className="p-1.5 rounded-full hover:bg-red-100 text-slate-400 hover:text-red-600 opacity-50 group-hover:opacity-100 transition-opacity">
-                    <Trash2 size={14} />
-                </button>
-              </div>
-            ))}
-          </div>
+              )}
+            </Droppable>
+          </DragDropContext>
         </div>
       </div>
 

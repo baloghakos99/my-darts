@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@hello-pangea/dnd": "^18.0.1",
     "clsx": "^2.1.1",
     "firebase": "^12.6.0",
     "lucide-react": "^0.554.0",
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
+    "@types/react-beautiful-dnd": "^13.1.8",
     "@vitejs/plugin-react": "^5.0.0",
     "typescript": "^5.2.2",
     "vite": "^6.2.0",

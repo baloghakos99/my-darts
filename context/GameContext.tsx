@@ -219,7 +219,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     if (!activeMatch) return;
     if (window.confirm('Are you sure you want to restart this match?')) {
         setActiveMatch(prevMatch => {
-            if (!prevMatch) return null;
+            if (!prevMatch) {
+              return null
+            };
             const initialPlayers = prevMatch.players.map(p => ({
                 ...p,
                 currentScore: p.initialScore,
@@ -239,6 +241,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         });
     }
   };
+  console.log(activeMatch)
 
   const rotatePlayerOrder = () => {
     if (!activeMatch || activeMatch.history.length > 0) return;
@@ -528,7 +531,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     });
   };
 
-  const endMatch = async () => {
+  const endMatch = async (rematch = false) => {
     if (!activeMatch) return;
     
     const summary: MatchSummary = {
@@ -590,7 +593,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         });
     }
 
-    setActiveMatch(null);
+    if(rematch){
+      restartGame()
+    } else {
+      setActiveMatch(null);
+    }
+
     if (activeMatch.tournamentId) {
         setView('tournament');
     } else {

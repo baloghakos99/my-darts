@@ -96,7 +96,6 @@ export const GameScreen3: React.FC = () => {
         rankedPlayers={rankedPlayers}
         matchPlayerProfiles={matchPlayerProfiles}
         endMatch={endMatch}
-        restartGame={restartGame}
         undoLastHit={undoLastHit}
       />
     );

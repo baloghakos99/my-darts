@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Undo2, SkipForward, SkipBack } from 'lucide-react';
 import { Button } from './Button';
 import { useGame } from '../context/GameContext';
@@ -6,12 +6,41 @@ import { MatchFinishedScreen } from './MatchFinishedScreen';
 import { GameHeader } from './GameHeader';
 
 export const GameScreenCricket: React.FC = () => {
-  const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder, isMenuOpen, setIsMenuOpen } = useGame();
+  const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder} = useGame();
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
+  
 
   const modeLabel = useMemo(() => {
       if (!activeMatch) return '';
       return activeMatch.cricketMode === 'CutThroat' ? 'Cricket (Counter)' : 'Cricket (Basic)';
   }, [activeMatch?.cricketMode]);
+
+  const playerMarksPerRound = useMemo(() => {
+    if (!activeMatch) return {};
+    const mpr: { [playerId: string]: number } = {};
+
+    activeMatch.players.forEach(player => {
+        const playerTurns = activeMatch.history.filter(turn => turn.playerId === player.playerId);
+        
+        if (playerTurns.length === 0) {
+            mpr[player.playerId] = 0; // No turns yet, MPR is 0
+            return;
+        }
+
+        // Sum of marks scored by this player.
+        // Singles/doubles/triples count as 1/2/3 marks respectively.
+        const totalMarks = playerTurns.reduce((sum, turn) => 
+            sum + turn.hits.reduce((turnSum, hit) => turnSum + hit.multiplier, 0), 
+        0);
+
+        // Number of turns completed by this player
+        const numberOfTurns = playerTurns.length;
+        mpr[player.playerId] = totalMarks / numberOfTurns;
+    });
+    return mpr;
+  }, [activeMatch]); // Recalculate when activeMatch changes
+
+  
 
   if (!activeMatch) return null;
 
@@ -37,7 +66,6 @@ export const GameScreenCricket: React.FC = () => {
         rankedPlayers={rankedPlayers}
         matchPlayerProfiles={matchPlayerProfiles}
         endMatch={endMatch}
-        restartGame={restartGame}
         undoLastHit={undoLastHit}
       />
     );
@@ -49,6 +77,7 @@ export const GameScreenCricket: React.FC = () => {
     const profile = matchPlayerProfiles.find(p => p.id === player.playerId);
     const isActive = activeMatch.currentTurnIndex === index;
 
+    const mpr = playerMarksPerRound[player.playerId] || 0;
     return (
       // When active, we add a subtle glow effect instead of changing the background, so hit markers are visible.
       <div key={player.playerId} className={`flex flex-col border-r border-slate-200 last:border-r-0 transition-all ${isActive ? 'bg-green-50 shadow-lg ring-2 ring-green-200' : 'bg-white'}`}>
@@ -79,7 +108,7 @@ export const GameScreenCricket: React.FC = () => {
         {/* Footer */}
         <div className="p-2 border-t border-slate-200 text-center bg-slate-50">
           <p className="text-xs text-slate-500">MPR</p>
-          <p className="font-bold text-slate-800 text-lg">{player.marksPerRound?.toFixed(2)}</p>
+          <p className="font-bold text-slate-800 text-lg">{mpr.toFixed(2)}</p>
         </div>
       </div>
     );

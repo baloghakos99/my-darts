@@ -1,29 +1,30 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Button } from './Button';
-import { Trash2 } from 'lucide-react';
+import { Trash2, RefreshCw } from 'lucide-react';
 
 export const FriendsScreen: React.FC = () => {
-  const { user, userProfile, sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend } = useAuth();
+  const { user, userProfile, sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend, refetchUserProfile } = useAuth();
   const [search, setSearch] = useState('');
   const [result, setResult] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [pendingProfiles, setPendingProfiles] = useState<any[]>([]);
   const [incomingProfiles, setIncomingProfiles] = useState<any[]>([]);
   const [friendsProfiles, setFriendsProfiles] = useState<any[]>([]);
 
-  useEffect(() => {
+  const fetchAllProfiles = useCallback(async () => {
     const fetchProfiles = async (friendObjects: any[], setProfiles: React.Dispatch<React.SetStateAction<any[]>>) => {
-      if (!friendObjects || friendObjects.length === 0) {
-        setProfiles([]);
-        return;
-      }
-      const uids = friendObjects.map(f => f.userId);
-      const promises = uids.map((uid: string) => getDoc(doc(db, 'users', uid)).then(s => s.exists() ? { id: s.id, ...s.data() } : null));
-      const res = await Promise.all(promises);
-      setProfiles(res.filter(Boolean) as any[]);
+        if (!friendObjects || friendObjects.length === 0) {
+            setProfiles([]);
+            return;
+        }
+        const uids = friendObjects.map(f => f.userId);
+        const promises = uids.map((uid: string) => getDoc(doc(db, 'users', uid)).then(s => s.exists() ? { id: s.id, ...s.data() } : null));
+        const res = await Promise.all(promises);
+        setProfiles(res.filter(Boolean) as any[]);
     };
 
     if (userProfile?.friends) {
@@ -31,15 +32,21 @@ export const FriendsScreen: React.FC = () => {
       const incoming = userProfile.friends.filter((f: any) => f.status === 'requested');
       const activeFriends = userProfile.friends.filter((f: any) => f.status === 'active');
 
-      fetchProfiles(pending, setPendingProfiles);
-      fetchProfiles(incoming, setIncomingProfiles);
-      fetchProfiles(activeFriends, setFriendsProfiles);
+      await Promise.all([
+        fetchProfiles(pending, setPendingProfiles),
+        fetchProfiles(incoming, setIncomingProfiles),
+        fetchProfiles(activeFriends, setFriendsProfiles)
+      ]);
     } else {
       setPendingProfiles([]);
       setIncomingProfiles([]);
       setFriendsProfiles([]);
     }
   }, [userProfile]);
+
+  useEffect(() => {
+    fetchAllProfiles();
+  }, [fetchAllProfiles]);
 
   const getFriendStatus = (targetId: string) => {
     if (!userProfile?.friends) return null;
@@ -106,12 +113,23 @@ export const FriendsScreen: React.FC = () => {
     }
   };
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await refetchUserProfile?.();
+    setRefreshing(false);
+  };
+
   return (
     <div className="flex flex-col h-full max-w-5xl mx-auto p-2 sm:p-4">
       <div className="mb-4 flex items-baseline justify-between">
         <div>
           <h2 className="text-xl font-bold text-slate-800">Friends</h2>
           <p className="text-sm text-slate-400">Search users by username and manage friend requests</p>
+        </div>
+        <div>
+          <Button variant="ghost" size="sm" onClick={handleRefresh} disabled={refreshing}>
+            <RefreshCw size={16} className={`mr-2 ${refreshing ? 'animate-spin' : ''}`} /> {refreshing ? 'Refreshing...' : 'Refresh'}
+          </Button>
         </div>
       </div>
 

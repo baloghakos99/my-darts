@@ -18,6 +18,7 @@ interface AuthContextType {
   acceptFriendRequest: (fromUid: string) => Promise<void>;
   declineFriendRequest: (fromUid: string) => Promise<void>;
   removeFriend: (friendUid: string) => Promise<void>;
+  refetchUserProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -28,29 +29,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [userProfile, setUserProfile] = useState<any | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
 
+  const refetchUserProfile = async () => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      setUserProfile(null);
+      return;
+    }
+
+    setProfileLoading(true);
+    try {
+      const ref = doc(db, 'users', currentUser.uid);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        setUserProfile({ id: snap.id, ...snap.data() });
+      } else {
+        setUserProfile(null);
+      }
+    } catch (e) {
+      console.error('Error loading user profile:', e);
+      setUserProfile(null);
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
       setLoading(false);
-      setUserProfile(null);
-      if (u) {
-        // Load user profile from Firestore `users/{uid}`
-        setProfileLoading(true);
-        try {
-          const ref = doc(db, 'users', u.uid);
-          const snap = await getDoc(ref);
-          if (snap.exists()) {
-            setUserProfile({ id: snap.id, ...snap.data() });
-          } else {
-            setUserProfile(null);
-          }
-        } catch (e) {
-          console.error('Error loading user profile:', e);
-          setUserProfile(null);
-        } finally {
-          setProfileLoading(false);
-        }
-      }
+      await refetchUserProfile();
     });
     return () => unsub();
   }, []);
@@ -235,7 +242,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, userProfile, profileLoading, signIn, signUp, signOut, createProfile, updateProfile, updateSettings, sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend }}>
+    <AuthContext.Provider value={{ user, loading, userProfile, profileLoading, signIn, signUp, signOut, createProfile, updateProfile, updateSettings, sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend, refetchUserProfile }}>
       {children}
     </AuthContext.Provider>
   );
