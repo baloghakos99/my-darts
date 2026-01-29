@@ -45,19 +45,38 @@ export const StatsScreen: React.FC = () => {
 
   const getPlayerName = (id: string) => allUsers.find(u => u.id === id)?.username || 'Unknown';
 
-  // Calculate stats from history for all known users (self + friends)
-  const userStats = useMemo(() => {
+  const x01UserStats = useMemo(() => {
     return allUsers.map(user => {
-      const wins = matchHistory.filter(m => m.winnerId === user.id).length;
-      const games = matchHistory.filter(m => m.playerIds.includes(user.id)).length;
+      const userMatches = matchHistory.filter(m => m.mode !== GameMode.CRICKET && m.playerIds.includes(user.id));
+      const games = userMatches.length;
+      const wins = userMatches.filter(m => m.winnerId === user.id).length;
+      const winPercentage = games > 0 ? (wins / games) * 100 : 0;
       return {
         id: user.id,
         name: user.username || user.email,
         wins,
         games,
+        winPercentage,
       };
-    }).sort((a, b) => b.wins - a.wins);
+    }).sort((a, b) => b.winPercentage - a.winPercentage);
   }, [allUsers, matchHistory]);
+
+  const cricketUserStats = useMemo(() => {
+    return allUsers.map(user => {
+      const userMatches = matchHistory.filter(m => m.mode === GameMode.CRICKET && m.playerIds.includes(user.id));
+      const games = userMatches.length;
+      const wins = userMatches.filter(m => m.winnerId === user.id).length;
+      const winPercentage = games > 0 ? (wins / games) * 100 : 0;
+      return {
+        id: user.id,
+        name: user.username || user.email,
+        wins,
+        games,
+        winPercentage,
+      };
+    }).sort((a, b) => b.winPercentage - a.winPercentage);
+  }, [allUsers, matchHistory]);
+
 
   const tournamentStats = useMemo(() => {
     if (!userProfile) return [];
@@ -84,15 +103,11 @@ export const StatsScreen: React.FC = () => {
       };
     });
 
-    const currentUserStats = stats.find(s => s.id === userProfile.id);
-    const otherUsersStats = stats
-        .filter(s => s.id !== userProfile.id)
-        .sort((a, b) => b.podiums.first - a.podiums.first || b.podiums.second - a.podiums.second || b.podiums.third - a.podiums.third);
-
-    return currentUserStats ? [currentUserStats, ...otherUsersStats] : otherUsersStats;
+    return stats.sort((a, b) => 
+      b.podiums.first - a.podiums.first || b.podiums.second - a.podiums.second || b.podiums.third - a.podiums.third
+    );
   }, [allUsers, tournamentHistory]);
 
-  console.log('___', tournamentStats)
 
   const RADIAN = Math.PI / 180;
   const renderCustomizedLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, value }: any) => {
@@ -205,25 +220,48 @@ export const StatsScreen: React.FC = () => {
                 </div>
             </div>
         </div>
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm mt-6">
-            <h3 className="text-lg font-semibold mb-6 text-slate-700">Wins Leaderboard</h3>
-            <div className="h-64 w-full">
-                {userStats.length > 0 && userStats.some(d => d.games > 0) ? (
-                    <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={userStats}>
-                            <XAxis dataKey="name" tick={{fontSize: 12}} axisLine={false} tickLine={false} />
-                            <YAxis allowDecimals={false} axisLine={false} tickLine={false} />
-                            <Tooltip cursor={{fill: '#f1f5f9'}} contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} />
-                            <Bar dataKey="wins" fill="#16a34a" radius={[4, 4, 0, 0]}>
-                            {userStats.map((entry, index) => (
-                                <Cell key={`cell-${index}`} fill={index === 0 ? '#16a34a' : '#86efac'} />
-                            ))}
-                            </Bar>
-                        </BarChart>
-                    </ResponsiveContainer>
-                ) : (
-                    <div className="flex h-full items-center justify-center text-slate-400">No matches played yet</div>
-                )}
+        <div className="grid md:grid-cols-2 gap-6">
+            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700">X01 Wins Leaderboard</h3>
+                <div className="h-64 w-full">
+                    {x01UserStats.length > 0 && x01UserStats.some(d => d.games > 0) ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={x01UserStats}>
+                                <XAxis dataKey="name" tick={{fontSize: 12}} axisLine={false} tickLine={false} />
+                                <YAxis allowDecimals={false} axisLine={false} tickLine={false} />
+                                <Tooltip cursor={{fill: '#f1f5f9'}} contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} formatter={(value: number) => [`${value.toFixed(1)}%`, 'Win Rate']} />
+                                <Bar dataKey="winPercentage" name="Win %" fill="#16a34a" radius={[4, 4, 0, 0]}>
+                                {x01UserStats.map((entry, index) => (
+                                    <Cell key={`cell-${index}`} fill={entry.games > 0 ? (index === 0 ? '#16a34a' : '#86efac') : '#e2e8f0'} />
+                                ))}
+                                </Bar>
+                            </BarChart>
+                        </ResponsiveContainer>
+                    ) : (
+                        <div className="flex h-full items-center justify-center text-slate-400">No X01 matches played yet</div>
+                    )}
+                </div>
+            </div>
+            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700">Cricket Wins Leaderboard</h3>
+                <div className="h-64 w-full">
+                    {cricketUserStats.length > 0 && cricketUserStats.some(d => d.games > 0) ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={cricketUserStats}>
+                                <XAxis dataKey="name" tick={{fontSize: 12}} axisLine={false} tickLine={false} />
+                                <YAxis allowDecimals={false} axisLine={false} tickLine={false} />
+                                <Tooltip cursor={{fill: '#f1f5f9'}} contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} formatter={(value: number) => [`${value.toFixed(1)}%`, 'Win Rate']} />
+                                <Bar dataKey="winPercentage" name="Win %" fill="#16a34a" radius={[4, 4, 0, 0]}>
+                                {cricketUserStats.map((entry, index) => (
+                                    <Cell key={`cell-${index}`} fill={entry.games > 0 ? (index === 0 ? '#16a34a' : '#86efac') : '#e2e8f0'} />
+                                ))}
+                                </Bar>
+                            </BarChart>
+                        </ResponsiveContainer>
+                    ) : (
+                        <div className="flex h-full items-center justify-center text-slate-400">No Cricket matches played yet</div>
+                    )}
+                </div>
             </div>
         </div>
     </div>);
@@ -241,36 +279,33 @@ export const StatsScreen: React.FC = () => {
           (m.winnerId === h2hPlayer1 || m.winnerId === h2hPlayer2)
       );
 
-      let p1Wins = 0;
-      let p2Wins = 0;
+      const p1Wins = { x01: 0, cricket: 0 };
+      const p2Wins = { x01: 0, cricket: 0 };
 
       // 2. For each common match, determine the winner between the two.
       commonMatches.forEach(match => {
+          let p1IsWinner = false;
+          let p2IsWinner = false;
+
           if (match.winnerId === h2hPlayer1) {
-              p1Wins++;
+              p1IsWinner = true;
           } else if (match.winnerId === h2hPlayer2) {
-              p2Wins++;
+              p2IsWinner = true;
           } else {
               // If a third player won, compare the scores of our two players.
               const p1ScoreEntry = match.finalScores.find(fs => fs.playerId === h2hPlayer1);
               const p2ScoreEntry = match.finalScores.find(fs => fs.playerId === h2hPlayer2);
 
               if (p1ScoreEntry && p2ScoreEntry) {
-                  const p1Score = p1ScoreEntry.score;
-                  const p2Score = p2ScoreEntry.score;
-
-                  // Determine "better" score based on game mode
-                  if (match.mode === GameMode.CRICKET && match.cricketMode === 'Standard') {
-                      // Higher score is better in Standard Cricket
-                      if (p1Score > p2Score) p1Wins++;
-                      else if (p2Score > p1Score) p2Wins++;
-                  } else {
-                      // Lower score is better for X01 and Cut-Throat Cricket
-                      if (p1Score < p2Score) p1Wins++;
-                      else if (p2Score < p1Score) p2Wins++;
-                  }
+                  const isStandardCricket = match.mode === GameMode.CRICKET && match.cricketMode === 'Standard';
+                  const p1Better = isStandardCricket ? p1ScoreEntry.score > p2ScoreEntry.score : p1ScoreEntry.score < p2ScoreEntry.score;
+                  if (p1Better) p1IsWinner = true;
+                  else if (p1ScoreEntry.score !== p2ScoreEntry.score) p2IsWinner = true;
               }
           }
+
+          if (p1IsWinner) match.mode === GameMode.CRICKET ? p1Wins.cricket++ : p1Wins.x01++;
+          if (p2IsWinner) match.mode === GameMode.CRICKET ? p2Wins.cricket++ : p2Wins.x01++;
       });
 
       return (
@@ -318,14 +353,16 @@ export const StatsScreen: React.FC = () => {
                       </div>
                       
                       {/* Score Stats */}
-                      <div className="flex py-8 border-b border-slate-100">
-                          <div className="flex-1 text-center border-r border-slate-100">
-                              <div className="text-4xl font-bold text-green-600">{p1Wins}</div>
-                              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Wins</div>
+                      <div className="p-6 space-y-6 border-b border-slate-100">
+                          <div className="flex justify-between items-center">
+                              <span className="w-1/3 text-center text-3xl font-bold text-green-600">{p1Wins.x01}</span>
+                              <span className="w-1/3 text-center font-semibold text-slate-600">X01 Wins</span>
+                              <span className="w-1/3 text-center text-3xl font-bold text-blue-600">{p2Wins.x01}</span>
                           </div>
-                          <div className="flex-1 text-center">
-                              <div className="text-4xl font-bold text-blue-600">{p2Wins}</div>
-                              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Wins</div>
+                          <div className="flex justify-between items-center">
+                              <span className="w-1/3 text-center text-3xl font-bold text-green-600">{p1Wins.cricket}</span>
+                              <span className="w-1/3 text-center font-semibold text-slate-600">Cricket Wins</span>
+                              <span className="w-1/3 text-center text-3xl font-bold text-blue-600">{p2Wins.cricket}</span>
                           </div>
                       </div>
 
@@ -374,12 +411,15 @@ export const StatsScreen: React.FC = () => {
       );
   };
 
-  const renderMatches = () => (
-    <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4">
-        {matchHistory.length === 0 && (
-             <p className="text-slate-400 italic text-center py-10">No match history available.</p>
+  const renderMatches = () => {
+    const userMatches = userProfile ? matchHistory.filter(m => m.playerIds.includes(userProfile.id)) : [];
+
+    return (
+      <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4">
+        {userMatches.length === 0 && (
+             <p className="text-slate-400 italic text-center py-10">You haven't played any matches yet.</p>
         )}
-        {matchHistory.map(match => (
+        {userMatches.map(match => (
           <div key={match.id} className="bg-white p-4 rounded-lg border border-slate-200 hover:border-green-200 transition-colors shadow-sm">
             <div className="flex justify-between items-start mb-2">
                 <div>
@@ -401,8 +441,9 @@ export const StatsScreen: React.FC = () => {
             </div>
           </div>
         ))}
-    </div>
-  );
+      </div>
+    );
+  };
 
   const renderTournaments = () => {
     return (
@@ -413,11 +454,11 @@ export const StatsScreen: React.FC = () => {
                     <p>No tournament history found.</p>
                 </div>
             ) : (
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                    <table className="w-full text-sm">
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+                    <table className="w-full text-sm min-w-[500px]">
                         <thead>
                             <tr className="text-slate-400 border-b border-slate-100 bg-slate-50">
-                                <th className="p-3 text-left">Player</th>
+                                <th className="sticky left-0 bg-slate-50 p-3 text-left w-1/3">Player</th>
                                 <th className="p-3 text-center">Tournaments</th>
                                 <th className="p-3 text-center text-yellow-500">1st</th>
                                 <th className="p-3 text-center text-slate-500">2nd</th>
@@ -430,7 +471,7 @@ export const StatsScreen: React.FC = () => {
                                     key={stat.id} 
                                     className={`border-b border-slate-50 last:border-0 hover:bg-slate-50 ${stat.id === userProfile?.id ? 'bg-green-50' : ''}`}
                                 >
-                                    <td className={`p-3 font-mono w-12 ${stat.id === userProfile?.id ? 'text-green-700 font-bold' : 'text-slate-400'}`}>{stat.name}</td>
+                                    <td className={`sticky left-0 p-3 font-medium ${stat.id === userProfile?.id ? 'bg-green-50' : 'bg-white'} group-hover:bg-slate-50`}>{stat.name}</td>
                                     <td className="p-3 text-center font-mono text-slate-500">{stat.tournamentsPlayed}</td>
                                     <td className="p-3 text-center font-bold text-lg font-mono text-yellow-500">{stat.podiums.first}</td>
                                     <td className="p-3 text-center font-bold text-lg font-mono text-slate-500">{stat.podiums.second}</td>

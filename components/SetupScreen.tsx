@@ -265,7 +265,7 @@ export const SetupScreen: React.FC = () => {
 
       {/* --- Match Roster --- */}
       <div className="space-y-3 pt-4 border-t border-slate-100">
-        <label className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Players for this Match ({matchPlayers.length}/{isTournament ? '8' : '4'})</label>
+        <label className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Players for this Match ({matchPlayers.length}/{isTournament ? '8' : '5'})</label>
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <DragDropContext onDragEnd={onDragEnd}>
             <Droppable droppableId="players">

@@ -619,27 +619,32 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   const endMatch = async (rematch = false) => {
     if (!activeMatch) return;
     
-    const summary: MatchSummary = {
-        id: activeMatch.id,
-        date: activeMatch.date,
-        mode: activeMatch.mode,
-        cricketMode: activeMatch.cricketMode,
-        playerIds: activeMatch.players.map(p => p.playerId),
-        winnerId: activeMatch.winnerId || '',
-        winnerName: matchPlayerProfiles.find(p => p.id === activeMatch.winnerId)?.username || 'Unknown',
-        playerNames: activeMatch.players.map(p => matchPlayerProfiles.find(pl => pl.id === p.playerId)?.username || 'Unknown'),
-        finalScores: activeMatch.players.map(p => ({
-            playerId: p.playerId,
-            name: matchPlayerProfiles.find(pl => pl.id === p.playerId)?.username || 'Unknown',
-            score: p.currentScore
-        }))
-    };
+
 
     // Save Match to Firestore
-    try {
+    if(activeMatch.players.length >= 2){
+      try {
+        const summary: MatchSummary = {
+          id: activeMatch.id,
+          date: activeMatch.date,
+          mode: activeMatch.mode,
+          cricketMode: activeMatch.cricketMode,
+          playerIds: activeMatch.players.map(p => p.playerId),
+          winnerId: activeMatch.winnerId || '',
+          winnerName: matchPlayerProfiles.find(p => p.id === activeMatch.winnerId)?.username || 'Unknown',
+          playerNames: activeMatch.players.map(p => matchPlayerProfiles.find(pl => pl.id === p.playerId)?.username || 'Unknown'),
+          finalScores: activeMatch.players.map(p => ({
+              playerId: p.playerId,
+              name: matchPlayerProfiles.find(pl => pl.id === p.playerId)?.username || 'Unknown',
+              score: p.currentScore
+            })
+          )
+        };
+
         await addDoc(collection(db, 'matches'), summary);
     } catch (e) {
         console.error("Error saving match:", e);
+    }
     }
 
     // Update Player Stats in Firestore
