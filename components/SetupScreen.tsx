@@ -17,7 +17,7 @@ export const SetupScreen: React.FC = () => {
   const [matchPlayers, setMatchPlayers] = useState<any[]>([]);
   const [isFriendsModalOpen, setIsFriendsModalOpen] = useState(false);
 
-  const [mode, setMode] = useState<GameMode>(GameMode.X01_501);
+  const [mode, setMode] = useState<GameMode>(GameMode.X01_301);
   const [checkoutMode, setCheckoutMode] = useState<CheckoutMode>('Double');
   const [cricketMode, setCricketMode] = useState<CricketMode>('CutThroat');
   const [isTournament, setIsTournament] = useState(false);
