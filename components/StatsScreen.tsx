@@ -181,15 +181,15 @@ export const StatsScreen: React.FC = () => {
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
         <div className="grid md:grid-cols-2 gap-6">
-            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <h3 className="text-lg font-semibold mb-6 text-slate-700">Your X01 Win/Loss</h3>
+            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm text-center">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700">Your X01 Record ({x01Wins} - {x01Games - x01Wins})</h3>
                 <div className="h-64 w-full">
                     {x01PieData.length > 0 ? (
                         <ResponsiveContainer width="100%" height="100%">
                             <PieChart>
                                 <Pie data={x01PieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={90} labelLine={false} label={renderCustomizedLabel}>
                                     <Cell key="cell-wins" fill="#16a34a" />
-                                    <Cell key="cell-losses" fill="#dc2626" />
+                                    <Cell key="cell-losses" fill="#ffc2c2" />
                                 </Pie>
                                 <Tooltip />
                                 <Legend verticalAlign="bottom" height={36}/>
@@ -200,15 +200,15 @@ export const StatsScreen: React.FC = () => {
                     )}
                 </div>
             </div>
-            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <h3 className="text-lg font-semibold mb-6 text-slate-700">Your Cricket Win/Loss</h3>
+            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm text-center">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700">Your Cricket Record ({cricketWins} - {cricketGames - cricketWins})</h3>
                 <div className="h-64 w-full">
                     {cricketPieData.length > 0 ? (
                         <ResponsiveContainer width="100%" height="100%">
                             <PieChart>
                                 <Pie data={cricketPieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={90} labelLine={false} label={renderCustomizedLabel}>
                                     <Cell key="cell-wins" fill="#16a34a" />
-                                    <Cell key="cell-losses" fill="#dc2626" />
+                                    <Cell key="cell-losses" fill="#ffc2c2" />
                                 </Pie>
                                 <Tooltip />
                                 <Legend verticalAlign="bottom" height={36}/>
@@ -226,11 +226,11 @@ export const StatsScreen: React.FC = () => {
                 <div className="h-64 w-full">
                     {x01UserStats.length > 0 && x01UserStats.some(d => d.games > 0) ? (
                         <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={x01UserStats}>
-                                <XAxis dataKey="name" tick={{fontSize: 12}} axisLine={false} tickLine={false} />
-                                <YAxis allowDecimals={false} axisLine={false} tickLine={false} />
+                            <BarChart data={x01UserStats} layout="vertical" margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
+                                <XAxis type="number" domain={[0, 100]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12}} />
+                                <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 12}} width={80} />
                                 <Tooltip cursor={{fill: '#f1f5f9'}} contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} formatter={(value: number) => [`${value.toFixed(1)}%`, 'Win Rate']} />
-                                <Bar dataKey="winPercentage" name="Win %" fill="#16a34a" radius={[4, 4, 0, 0]}>
+                                <Bar dataKey="winPercentage" name="Win %" fill="#16a34a" radius={[0, 4, 4, 0]}>
                                 {x01UserStats.map((entry, index) => (
                                     <Cell key={`cell-${index}`} fill={entry.games > 0 ? (index === 0 ? '#16a34a' : '#86efac') : '#e2e8f0'} />
                                 ))}
@@ -247,11 +247,11 @@ export const StatsScreen: React.FC = () => {
                 <div className="h-64 w-full">
                     {cricketUserStats.length > 0 && cricketUserStats.some(d => d.games > 0) ? (
                         <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={cricketUserStats}>
-                                <XAxis dataKey="name" tick={{fontSize: 12}} axisLine={false} tickLine={false} />
-                                <YAxis allowDecimals={false} axisLine={false} tickLine={false} />
+                            <BarChart data={cricketUserStats} layout="vertical" margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
+                                <XAxis type="number" domain={[0, 100]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12}} />
+                                <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 12}} width={80} />
                                 <Tooltip cursor={{fill: '#f1f5f9'}} contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} formatter={(value: number) => [`${value.toFixed(1)}%`, 'Win Rate']} />
-                                <Bar dataKey="winPercentage" name="Win %" fill="#16a34a" radius={[4, 4, 0, 0]}>
+                                <Bar dataKey="winPercentage" name="Win %" fill="#16a34a" radius={[0, 4, 4, 0]}>
                                 {cricketUserStats.map((entry, index) => (
                                     <Cell key={`cell-${index}`} fill={entry.games > 0 ? (index === 0 ? '#16a34a' : '#86efac') : '#e2e8f0'} />
                                 ))}
