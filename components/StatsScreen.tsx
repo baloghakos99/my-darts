@@ -222,7 +222,7 @@ export const StatsScreen: React.FC = () => {
         </div>
         <div className="grid md:grid-cols-2 gap-6">
             <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <h3 className="text-lg font-semibold mb-6 text-slate-700">X01 Wins Leaderboard</h3>
+                <h3 className="text-lg font-semibold mb-6 text-slate-700 text-center">X01 Wins Leaderboard</h3>
                 <div className="h-64 w-full">
                     {x01UserStats.length > 0 && x01UserStats.some(d => d.games > 0) ? (
                         <ResponsiveContainer width="100%" height="100%">
@@ -243,7 +243,7 @@ export const StatsScreen: React.FC = () => {
                 </div>
             </div>
             <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <h3 className="text-lg font-semibold mb-6 text-slate-700">Cricket Wins Leaderboard</h3>
+                <h3 className="text-lg font-semibold mb-6 text-slate-700 text-center">Cricket Wins Leaderboard</h3>
                 <div className="h-64 w-full">
                     {cricketUserStats.length > 0 && cricketUserStats.some(d => d.games > 0) ? (
                         <ResponsiveContainer width="100%" height="100%">
