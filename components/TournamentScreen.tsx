@@ -7,7 +7,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
 export const TournamentScreen: React.FC = () => {
-  const { activeTournament, startTournamentMatch, finishAndSaveTournament, quitTournament } = useGame();
+  const { activeTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, quitTournament } = useGame();
   const [participantProfiles, setParticipantProfiles] = useState<any[]>([]);
 
   useEffect(() => {
@@ -47,6 +47,19 @@ export const TournamentScreen: React.FC = () => {
 
   const upcomingMatches = activeTournament.matches.filter(m => m.status !== 'finished');
   const finishedMatches = activeTournament.matches.filter(m => m.status === 'finished');
+
+  // Check for a tie-breaker scenario
+  const isTieBreakerNeeded = () => {
+    if (upcomingMatches.length > 0 || stats.length < 2) return false;
+    
+    const topScore = stats[0].wins;
+    if (topScore === 0) return false; // No tie-breaker if everyone has 0 wins
+
+    const playersWithTopScore = stats.filter(s => s.wins === topScore);
+    return playersWithTopScore.length > 1;
+  };
+
+  const tieBreakerPlayers = isTieBreakerNeeded() ? stats.filter(s => s.wins === stats[0].wins) : [];
 
   return (
     <div className="max-w-4xl mx-auto p-4 space-y-6 pb-20">
@@ -97,13 +110,22 @@ export const TournamentScreen: React.FC = () => {
           <h3 className="font-bold text-slate-700 flex items-center gap-2 text-sm uppercase">
               <Calendar size={16} /> Upcoming Matches
           </h3>
-          {upcomingMatches.length === 0 && (
+          {upcomingMatches.length === 0 && isTieBreakerNeeded() && (
+              <div className="p-8 text-center bg-yellow-50 rounded-xl border border-yellow-200 text-yellow-800">
+                  <h3 className="font-bold text-lg mb-1">Tie-Breaker!</h3>
+                  <p className="text-sm mb-4">
+                      {tieBreakerPlayers.map(p => p.name).join(', ')} are tied. A playoff round will be generated.
+                  </p>
+                  <Button onClick={() => generateTiebreakerMatches(tieBreakerPlayers.map(p => p.playerId))}>
+                    Generate Playoff Matches
+                  </Button>
+              </div>
+          )}
+          {upcomingMatches.length === 0 && !isTieBreakerNeeded() && (
               <div className="p-8 text-center bg-green-50 rounded-xl border border-green-100 text-green-800">
                   <h3 className="font-bold text-lg mb-1">Tournament Complete!</h3>
-                  <p className="text-sm mb-4">The winner is {stats[0].name}</p>
-                  <Button onClick={finishAndSaveTournament}>
-                    Finish & Save Tournament
-                  </Button>
+                  <p className="text-sm mb-4">The winner is {stats.length > 0 ? stats[0].name : 'N/A'}</p>
+                  <Button onClick={finishAndSaveTournament}>Finish & Save Tournament</Button>
               </div>
           )}
           <div className="grid gap-3 md:grid-cols-2">

@@ -32,6 +32,7 @@ interface GameContextType {
   createTournament: (players: any[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => void;
   startTournamentMatch: (matchId: string) => void;
   finishAndSaveTournament: () => void;
+  generateTiebreakerMatches: (playerIds: string[]) => void;
   quitTournament: () => void;
   
   addHit: (hit: Hit) => void;
@@ -370,6 +371,33 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
     setActiveTournamentId(newTournament.id); // NEW: Set the ID to trigger listener
     setActiveMatch(null);
+  };
+
+  const generateTiebreakerMatches = async (playerIds: string[]) => {
+    if (!activeTournament || playerIds.length < 2) return;
+
+    const newMatches: TournamentMatch[] = [];
+    // Generate a new round-robin set of matches for the tied players.
+    for (let i = 0; i < playerIds.length; i++) {
+      for (let j = i + 1; j < playerIds.length; j++) {
+        newMatches.push({
+          id: uuidv4(),
+          player1Id: playerIds[i],
+          player2Id: playerIds[j],
+          status: 'pending',
+          winnerId: null,
+        });
+      }
+    }
+
+    if (newMatches.length > 0) {
+      try {
+        const updatedMatches = [...activeTournament.matches, ...newMatches];
+        await updateDoc(doc(db, 'tournaments', activeTournament.id), { matches: updatedMatches });
+      } catch (e) {
+        console.error("Error generating tiebreaker matches:", e);
+      }
+    }
   };
 
   const startTournamentMatch = (matchId: string) => {
@@ -717,7 +745,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   return (
     <GameContext.Provider value={{ 
         activeMatch, activeTournament, tournamentHistory,
-        startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
+        startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
         addHit, undoLastHit, nextPlayer, matchHistory, endMatch, resumeMatch, 
         exportData, matchPlayerProfiles
     }}>
