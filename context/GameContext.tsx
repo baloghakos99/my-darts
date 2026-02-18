@@ -54,6 +54,18 @@ interface GameContextType {
   matchPlayerProfiles: any[];
 
   setView: (view: 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends') => void;
+
+  // Persistent setup state
+  setupPlayers: any[];
+  setSetupPlayers: React.Dispatch<React.SetStateAction<any[]>>;
+  setupMode: GameMode;
+  setSetupMode: (mode: GameMode) => void;
+  setupCheckoutMode: CheckoutMode;
+  setSetupCheckoutMode: (mode: CheckoutMode) => void;
+  setupCricketMode: CricketMode;
+  setSetupCricketMode: (mode: CricketMode) => void;
+  setupIsTournament: boolean;
+  setSetupIsTournament: (v: boolean) => void;
 }
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -89,6 +101,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   const [activeTournament, setActiveTournament] = useState<Tournament | null>(null);
 
   const [matchPlayerProfiles, setMatchPlayerProfiles] = useState<any[]>([]);
+
+  // Persistent setup state (survives view navigation)
+  const [setupPlayers, setSetupPlayers] = useState<any[]>([]);
+  const [setupMode, setSetupMode] = useState<GameMode>(GameMode.X01_301);
+  const [setupCheckoutMode, setSetupCheckoutMode] = useState<CheckoutMode>('Double');
+  const [setupCricketMode, setSetupCricketMode] = useState<CricketMode>('CutThroat');
+  const [setupIsTournament, setSetupIsTournament] = useState(false);
 
   // --- Firebase Listeners (Real-time Sync) ---
 
@@ -745,7 +764,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         activeMatch, activeTournament, tournamentHistory,
         startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
         addHit, undoLastHit, nextPlayer, matchHistory, endMatch, resumeMatch, 
-        exportData, matchPlayerProfiles
+        exportData, matchPlayerProfiles,
+        setupPlayers, setSetupPlayers,
+        setupMode, setSetupMode,
+        setupCheckoutMode, setSetupCheckoutMode,
+        setupCricketMode, setSetupCricketMode,
+        setupIsTournament, setSetupIsTournament,
     }}>
       {children}
     </GameContext.Provider>

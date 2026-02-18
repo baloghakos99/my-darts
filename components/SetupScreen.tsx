@@ -11,16 +11,16 @@ import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea
 
 export const SetupScreen: React.FC = () => {
   const { userProfile } = useAuth();
-  const { startMatch, createTournament, matchHistory, exportData, importData } = useGame();
+  const {
+    startMatch, createTournament, matchHistory, exportData,
+    setupPlayers: matchPlayers, setSetupPlayers: setMatchPlayers,
+    setupMode: mode, setSetupMode: setMode,
+    setupCheckoutMode: checkoutMode, setSetupCheckoutMode: setCheckoutMode,
+    setupCricketMode: cricketMode, setSetupCricketMode: setCricketMode,
+    setupIsTournament: isTournament, setSetupIsTournament: setIsTournament,
+  } = useGame();
   
-  // New state to hold the full player objects for the current match roster
-  const [matchPlayers, setMatchPlayers] = useState<any[]>([]);
   const [isFriendsModalOpen, setIsFriendsModalOpen] = useState(false);
-
-  const [mode, setMode] = useState<GameMode>(GameMode.X01_301);
-  const [checkoutMode, setCheckoutMode] = useState<CheckoutMode>('Double');
-  const [cricketMode, setCricketMode] = useState<CricketMode>('CutThroat');
-  const [isTournament, setIsTournament] = useState(false);
   const [friendProfiles, setFriendProfiles] = useState<any[]>([]);
   const [guestName, setGuestName] = useState('');
 
