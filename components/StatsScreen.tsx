@@ -124,32 +124,32 @@ export const StatsScreen: React.FC = () => {
 
 
   const renderTabs = () => (
-    <div className="flex gap-2 p-1 bg-slate-100 rounded-lg mb-6">
+    <div className="flex gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg mb-6">
         <button 
             onClick={() => setActiveTab('overview')}
             title="Overview"
-            className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'overview' ? 'bg-white shadow text-green-700' : 'text-slate-400 hover:text-slate-600'}`}
+            className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'overview' ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}
         >
             <Trophy size={22} />
         </button>
         <button 
             onClick={() => setActiveTab('h2h')}
             title="Head-to-Head"
-            className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'h2h' ? 'bg-white shadow text-green-700' : 'text-slate-400 hover:text-slate-600'}`}
+            className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'h2h' ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}
         >
             <Swords size={22} />
         </button>
         <button 
             onClick={() => setActiveTab('matches')}
             title="Matches"
-            className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'matches' ? 'bg-white shadow text-green-700' : 'text-slate-400 hover:text-slate-600'}`}
+            className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'matches' ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}
         >
             <HistoryIcon size={22} />
         </button>
          <button 
             onClick={() => setActiveTab('tournaments')}
             title="Tournaments"
-            className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'tournaments' ? 'bg-white shadow text-green-700' : 'text-slate-400 hover:text-slate-600'}`}
+            className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'tournaments' ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}
         >
             <Medal size={22} />
         </button>
@@ -181,8 +181,8 @@ export const StatsScreen: React.FC = () => {
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
         <div className="grid md:grid-cols-2 gap-6">
-            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm text-center">
-                <h3 className="text-lg font-semibold mb-6 text-slate-700">Your X01 Record ({x01Wins} - {x01Games - x01Wins})</h3>
+            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm text-center">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200">Your X01 Record ({x01Wins} - {x01Games - x01Wins})</h3>
                 <div className="h-64 w-full">
                     {x01PieData.length > 0 ? (
                         <ResponsiveContainer width="100%" height="100%">
@@ -196,12 +196,12 @@ export const StatsScreen: React.FC = () => {
                             </PieChart>
                         </ResponsiveContainer>
                     ) : (
-                        <div className="flex h-full items-center justify-center text-slate-400">No X01 games played yet</div>
+                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No X01 games played yet</div>
                     )}
                 </div>
             </div>
-            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm text-center">
-                <h3 className="text-lg font-semibold mb-6 text-slate-700">Your Cricket Record ({cricketWins} - {cricketGames - cricketWins})</h3>
+            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm text-center">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200">Your Cricket Record ({cricketWins} - {cricketGames - cricketWins})</h3>
                 <div className="h-64 w-full">
                     {cricketPieData.length > 0 ? (
                         <ResponsiveContainer width="100%" height="100%">
@@ -215,14 +215,14 @@ export const StatsScreen: React.FC = () => {
                             </PieChart>
                         </ResponsiveContainer>
                     ) : (
-                        <div className="flex h-full items-center justify-center text-slate-400">No Cricket games played yet</div>
+                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No Cricket games played yet</div>
                     )}
                 </div>
             </div>
         </div>
         <div className="grid md:grid-cols-2 gap-6">
-            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <h3 className="text-lg font-semibold mb-6 text-slate-700 text-center">X01 Wins Leaderboard</h3>
+            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200 text-center">X01 Wins Leaderboard</h3>
                 <div className="h-64 w-full">
                     {x01UserStats.length > 0 && x01UserStats.some(d => d.games > 0) ? (
                         <ResponsiveContainer width="100%" height="100%">
@@ -238,12 +238,12 @@ export const StatsScreen: React.FC = () => {
                             </BarChart>
                         </ResponsiveContainer>
                     ) : (
-                        <div className="flex h-full items-center justify-center text-slate-400">No X01 matches played yet</div>
+                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No X01 matches played yet</div>
                     )}
                 </div>
             </div>
-            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <h3 className="text-lg font-semibold mb-6 text-slate-700 text-center">Cricket Wins Leaderboard</h3>
+            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200 text-center">Cricket Wins Leaderboard</h3>
                 <div className="h-64 w-full">
                     {cricketUserStats.length > 0 && cricketUserStats.some(d => d.games > 0) ? (
                         <ResponsiveContainer width="100%" height="100%">
@@ -259,7 +259,7 @@ export const StatsScreen: React.FC = () => {
                             </BarChart>
                         </ResponsiveContainer>
                     ) : (
-                        <div className="flex h-full items-center justify-center text-slate-400">No Cricket matches played yet</div>
+                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No Cricket matches played yet</div>
                     )}
                 </div>
             </div>
@@ -312,9 +312,9 @@ export const StatsScreen: React.FC = () => {
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
               <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-500 uppercase">Player 1</label>
+                      <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Player 1</label>
                       <select 
-                        className="w-full p-2 rounded-lg border border-slate-200 text-sm bg-white"
+                        className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
                         value={h2hPlayer1}
                         onChange={(e) => setH2hPlayer1(e.target.value)}
                       >
@@ -323,9 +323,9 @@ export const StatsScreen: React.FC = () => {
                       </select>
                   </div>
                   <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-500 uppercase">Player 2</label>
+                      <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Player 2</label>
                       <select 
-                        className="w-full p-2 rounded-lg border border-slate-200 text-sm bg-white"
+                        className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
                         value={h2hPlayer2}
                         onChange={(e) => setH2hPlayer2(e.target.value)}
                       >
@@ -336,7 +336,7 @@ export const StatsScreen: React.FC = () => {
               </div>
 
               {h2hPlayer1 && h2hPlayer2 && (
-                  <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
                       <div className="flex items-center justify-between p-6 bg-gradient-to-br from-slate-800 to-slate-900 text-white">
                           <div className="text-center w-1/3">
                               <div className="text-2xl font-bold">{(p1?.username || '').substring(0,2).toUpperCase()}</div>
@@ -353,43 +353,40 @@ export const StatsScreen: React.FC = () => {
                       </div>
                       
                       {/* Score Stats */}
-                      <div className="p-6 space-y-6 border-b border-slate-100">
+                      <div className="p-6 space-y-6 border-b border-slate-100 dark:border-slate-700">
                           <div className="flex justify-between items-center">
                               <span className="w-1/3 text-center text-3xl font-bold text-green-600">{p1Wins.x01}</span>
-                              <span className="w-1/3 text-center font-semibold text-slate-600">X01 Wins</span>
+                              <span className="w-1/3 text-center font-semibold text-slate-600 dark:text-slate-300">X01 Wins</span>
                               <span className="w-1/3 text-center text-3xl font-bold text-blue-600">{p2Wins.x01}</span>
                           </div>
                           <div className="flex justify-between items-center">
                               <span className="w-1/3 text-center text-3xl font-bold text-green-600">{p1Wins.cricket}</span>
-                              <span className="w-1/3 text-center font-semibold text-slate-600">Cricket Wins</span>
+                              <span className="w-1/3 text-center font-semibold text-slate-600 dark:text-slate-300">Cricket Wins</span>
                               <span className="w-1/3 text-center text-3xl font-bold text-blue-600">{p2Wins.cricket}</span>
                           </div>
                       </div>
 
                       {/* Recent Matches List in H2H */}
-                      <div className="p-4 bg-slate-50">
-                          <h4 className="text-xs font-bold text-slate-500 uppercase mb-3">Recent Encounters</h4>
+                      <div className="p-4 bg-slate-50 dark:bg-slate-800">
+                          <h4 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-3">Recent Encounters</h4>
                           <div className="space-y-2">
-                              {commonMatches.length === 0 && <p className="text-sm text-slate-400 text-center italic">No matches found between these players.</p>}
+                              {commonMatches.length === 0 && <p className="text-sm text-slate-400 dark:text-slate-500 text-center italic">No matches found between these players.</p>}
                               {commonMatches.slice(0, 5).map(m => {
                                   const isP1Winner = m.winnerId === h2hPlayer1;
                                   const p1Score = m.finalScores.find(fs => fs.playerId === h2hPlayer1)?.score ?? '-';
                                   const p2Score = m.finalScores.find(fs => fs.playerId === h2hPlayer2)?.score ?? '-';
 
                                   return (
-                                    <div key={m.id} className="flex justify-between items-center bg-white p-3 rounded border border-slate-200 text-sm">
-                                        {/* Left: Date & Mode */}
+                                    <div key={m.id} className="flex justify-between items-center bg-white dark:bg-slate-900 p-3 rounded border border-slate-200 dark:border-slate-700 text-sm">
                                         <div className="w-1/3 text-left space-y-1">
-                                            <span className="text-slate-400 text-xs block">{new Date(m.date).toLocaleDateString()}</span>
-                                            <span className="font-mono text-xs bg-slate-100 px-2 py-0.5 rounded-full inline-block">{m.mode}</span>
+                                            <span className="text-slate-400 dark:text-slate-500 text-xs block">{new Date(m.date).toLocaleDateString()}</span>
+                                            <span className="font-mono text-xs bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full inline-block">{m.mode}</span>
                                         </div>
-                                        {/* Center: Score */}
                                         <div className="w-1/3 text-center font-mono">
-                                            <span className={`font-bold text-lg ${isP1Winner ? 'text-slate-800' : 'text-slate-400'}`}>{p1Score}</span>
-                                            <span className="text-slate-300 mx-2">-</span>
-                                            <span className={`font-bold text-lg ${!isP1Winner ? 'text-slate-800' : 'text-slate-400'}`}>{p2Score}</span>
+                                            <span className={`font-bold text-lg ${isP1Winner ? 'text-slate-800 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500'}`}>{p1Score}</span>
+                                            <span className="text-slate-300 dark:text-slate-600 mx-2">-</span>
+                                            <span className={`font-bold text-lg ${!isP1Winner ? 'text-slate-800 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500'}`}>{p2Score}</span>
                                         </div>
-                                        {/* Right: Winner */}
                                         <span className={`w-1/3 text-right font-bold truncate ${isP1Winner ? 'text-green-600' : 'text-blue-600'}`}>
                                             {isP1Winner ? p1?.username : p2?.username}
                                         </span>
@@ -402,7 +399,7 @@ export const StatsScreen: React.FC = () => {
               )}
 
               {(!h2hPlayer1 || !h2hPlayer2) && (
-                  <div className="text-center py-12 text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+                  <div className="text-center py-12 text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800 rounded-xl border border-dashed border-slate-300 dark:border-slate-600">
                       <User className="mx-auto mb-2 opacity-20" size={48} />
                       <p>Select two players to compare stats</p>
                   </div>
@@ -420,22 +417,22 @@ export const StatsScreen: React.FC = () => {
              <p className="text-slate-400 italic text-center py-10">You haven't played any matches yet.</p>
         )}
         {userMatches.map(match => (
-          <div key={match.id} className="bg-white p-4 rounded-lg border border-slate-200 hover:border-green-200 transition-colors shadow-sm">
+          <div key={match.id} className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-green-200 dark:hover:border-green-800 transition-colors shadow-sm">
             <div className="flex justify-between items-start mb-2">
                 <div>
-                    <span className="inline-block px-2 py-1 bg-slate-100 rounded text-xs font-bold text-slate-600 mb-1 mr-2">{match.mode}</span>
-                    <span className="text-xs text-slate-400">{new Date(match.date).toLocaleDateString()}</span>
+                    <span className="inline-block px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 mr-2">{match.mode}</span>
+                    <span className="text-xs text-slate-400 dark:text-slate-500">{new Date(match.date).toLocaleDateString()}</span>
                 </div>
                 <div className="text-right">
                     <p className="text-xs font-bold uppercase text-green-600">Winner</p>
-                    <p className="font-bold text-slate-800">{match.winnerName}</p>
+                    <p className="font-bold text-slate-800 dark:text-slate-100">{match.winnerName}</p>
                 </div>
             </div>
-            <div className="mt-3 pt-3 border-t border-slate-50 flex flex-wrap gap-4">
+            <div className="mt-3 pt-3 border-t border-slate-50 dark:border-slate-800 flex flex-wrap gap-4">
                 {match.finalScores.map((fs, i) => (
                     <div key={i} className="text-sm">
-                        <span className="text-slate-500">{getPlayerName(fs.playerId)}: </span>
-                        <span className="font-mono font-medium text-slate-900">{fs.score}</span>
+                        <span className="text-slate-500 dark:text-slate-400">{getPlayerName(fs.playerId)}: </span>
+                        <span className="font-mono font-medium text-slate-900 dark:text-slate-100">{fs.score}</span>
                     </div>
                 ))}
             </div>
@@ -449,33 +446,33 @@ export const StatsScreen: React.FC = () => {
     return (
         <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4">
             {tournamentStats.length === 0 || !tournamentStats.some(s => s.tournamentsPlayed > 0) ? (
-                <div className="text-center py-12 text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+                <div className="text-center py-12 text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800 rounded-xl border border-dashed border-slate-300 dark:border-slate-600">
                     <Trophy className="mx-auto mb-2 opacity-20" size={48} />
                     <p>No tournament history found.</p>
                 </div>
             ) : (
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+                <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-x-auto">
                     <table className="w-full text-sm min-w-[500px]">
                         <thead>
-                            <tr className="text-slate-400 border-b border-slate-100 bg-slate-50">
-                                <th className="sticky left-0 bg-slate-50 p-3 text-left w-1/3">Player</th>
+                            <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                <th className="sticky left-0 bg-slate-50 dark:bg-slate-800 p-3 text-left w-1/3">Player</th>
                                 <th className="p-3 text-center">Tournaments</th>
                                 <th className="p-3 text-center text-yellow-500">1st</th>
                                 <th className="p-3 text-center text-slate-500">2nd</th>
-                                <th className="p-3 text-center text-orange-700">3rd</th>
+                                <th className="p-3 text-center text-orange-500">3rd</th>
                             </tr>
                         </thead>
                         <tbody>
                             {tournamentStats.map((stat, idx) => (
                                 <tr 
                                     key={stat.id} 
-                                    className={`border-b border-slate-50 last:border-0 hover:bg-slate-50 ${stat.id === userProfile?.id ? 'bg-green-50' : ''}`}
+                                    className={`border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : ''}`}
                                 >
-                                    <td className={`sticky left-0 p-3 font-medium ${stat.id === userProfile?.id ? 'bg-green-50' : 'bg-white'} group-hover:bg-slate-50`}>{stat.name}</td>
-                                    <td className="p-3 text-center font-mono text-slate-500">{stat.tournamentsPlayed}</td>
+                                    <td className={`sticky left-0 p-3 font-medium text-slate-800 dark:text-slate-200 ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : 'bg-white dark:bg-slate-900'}`}>{stat.name}</td>
+                                    <td className="p-3 text-center font-mono text-slate-500 dark:text-slate-400">{stat.tournamentsPlayed}</td>
                                     <td className="p-3 text-center font-bold text-lg font-mono text-yellow-500">{stat.podiums.first}</td>
-                                    <td className="p-3 text-center font-bold text-lg font-mono text-slate-500">{stat.podiums.second}</td>
-                                    <td className="p-3 text-center font-bold text-lg font-mono text-orange-700">{stat.podiums.third}</td>
+                                    <td className="p-3 text-center font-bold text-lg font-mono text-slate-500 dark:text-slate-400">{stat.podiums.second}</td>
+                                    <td className="p-3 text-center font-bold text-lg font-mono text-orange-500">{stat.podiums.third}</td>
                                 </tr>
                             ))}
                         </tbody>
@@ -489,7 +486,7 @@ export const StatsScreen: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto p-6 space-y-6">
        <div className="text-center">
-        <h1 className="text-3xl font-bold text-slate-800 font-[Roboto_Slab]">Statistics</h1>
+        <h1 className="text-3xl font-bold text-slate-800 dark:text-slate-100 font-[Roboto_Slab]">Statistics</h1>
       </div>
       
       {renderTabs()}

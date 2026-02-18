@@ -319,7 +319,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         });
     }
   };
-  console.log(activeMatch)
 
   const rotatePlayerOrder = () => {
     if (!activeMatch || activeMatch.history.length > 0) return;

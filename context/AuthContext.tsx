@@ -13,7 +13,7 @@ interface AuthContextType {
   signOut: () => Promise<void>;
   createProfile: (username: string) => Promise<void>;
   updateProfile: (data: { username: string }) => Promise<void>;
-  updateSettings: (data: { gameViewMode: 'all-in-one' | 'tabs' | 'per-turn' }) => Promise<void>;
+  updateSettings: (data: Partial<{ gameViewMode: 'all-in-one' | 'tabs' | 'per-turn' | 'per-throw'; darkMode: boolean }>) => Promise<void>;
   sendFriendRequest: (targetUid: string) => Promise<void>;
   acceptFriendRequest: (fromUid: string) => Promise<void>;
   declineFriendRequest: (fromUid: string) => Promise<void>;
@@ -143,14 +143,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const updateSettings = async (data: { gameViewMode: 'all-in-one' | 'tabs' }) => {
+  const updateSettings = async (data: Partial<{ gameViewMode: string; darkMode: boolean }>) => {
     if (!user) throw new Error('No authenticated user');
     const ref = doc(db, 'users', user.uid);
     try {
-      // We use dot notation to update a nested object
-      await updateDoc(ref, { 'settings.gameViewMode': data.gameViewMode });
-      // Update local state optimistically
-      setUserProfile((prev: any) => ({ ...prev, settings: { ...prev.settings, ...data } }));
+      const updateData: Record<string, any> = {};
+      Object.entries(data).forEach(([key, value]) => {
+        updateData[`settings.${key}`] = value;
+      });
+      await updateDoc(ref, updateData);
+      setUserProfile((prev: any) => ({ ...prev, settings: { ...prev?.settings, ...data } }));
     } catch (err) {
       console.error("Error updating settings:", err);
       throw err;

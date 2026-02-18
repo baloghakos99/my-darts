@@ -47,32 +47,32 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ setView }) => {
     <div className="flex flex-col h-full max-w-5xl mx-auto p-2 sm:p-4">
       <div className="mb-4 flex items-baseline justify-between">
         <div>
-          <h2 className="text-xl font-bold text-slate-800">Profile</h2>
-          <p className="text-sm text-slate-400">Manage your account and username</p>
+          <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100">Profile</h2>
+          <p className="text-sm text-slate-400 dark:text-slate-500">Manage your account and username</p>
         </div>
         <div className="flex items-center gap-4">
-          <button onClick={() => setView('settings')} className="flex flex-col items-center gap-1 text-xs font-medium text-slate-400 hover:text-slate-600 transition-colors"> 
+          <button onClick={() => setView('settings')} className="flex flex-col items-center gap-1 text-xs font-medium text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"> 
             <Settings size={20} />
             Settings
           </button>
-          <button onClick={signOut} className="flex flex-col items-center gap-1 text-xs font-medium text-slate-400 hover:text-slate-600 transition-colors"> 
+          <button onClick={signOut} className="flex flex-col items-center gap-1 text-xs font-medium text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"> 
             <LogOut size={20} />
             Logout
           </button>
         </div>
       </div>
 
-      <div className="w-full bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+      <div className="w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-6">
         <div className="grid grid-cols-1 gap-4">
           <div>
-            <div className="text-xs text-slate-500">Email</div>
-            <div className="text-sm font-medium mt-1">{user?.email}</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">Email</div>
+            <div className="text-sm font-medium mt-1 text-slate-800 dark:text-slate-200">{user?.email}</div>
           </div>
 
           <form onSubmit={save} className="space-y-3">
             <div>
-              <label className="text-xs text-slate-500">Username</label>
-              <input value={username} onChange={(e) => setUsername(e.target.value.replace(/\s/g, ''))} className="w-full mt-1 p-2 border rounded" />
+              <label className="text-xs text-slate-500 dark:text-slate-400">Username</label>
+              <input value={username} onChange={(e) => setUsername(e.target.value.replace(/\s/g, ''))} className="w-full mt-1 p-2 border rounded bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-900 dark:text-slate-100" />
               {error && <div className="text-red-600 text-sm mt-1">{error}</div>}
             </div>
 

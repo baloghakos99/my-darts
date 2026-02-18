@@ -65,10 +65,10 @@ export const TournamentScreen: React.FC = () => {
     <div className="max-w-4xl mx-auto p-4 space-y-6 pb-20">
       <div className="flex items-center justify-between">
         <div>
-            <h1 className="text-2xl font-bold text-green-800 font-[Roboto_Slab] flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-green-800 dark:text-green-400 font-[Roboto_Slab] flex items-center gap-2">
                 <Trophy className="text-yellow-500" /> Tournament
             </h1>
-            <p className="text-sm text-slate-500 uppercase tracking-wider font-bold">{activeTournament.mode} Mode</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 uppercase tracking-wider font-bold">{activeTournament.mode} Mode</p>
         </div>
         <button onClick={quitTournament} className="text-xs text-red-400 hover:text-red-600 underline">
             Abandon Tournament
@@ -76,13 +76,13 @@ export const TournamentScreen: React.FC = () => {
       </div>
 
       {/* Standings Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="bg-slate-50 p-3 border-b border-slate-100 font-bold text-slate-700 text-sm uppercase">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
+        <div className="bg-slate-50 dark:bg-slate-800 p-3 border-b border-slate-100 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 text-sm uppercase">
             Standings
         </div>
         <table className="w-full text-sm">
             <thead>
-                <tr className="text-slate-400 border-b border-slate-50">
+                <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-50 dark:border-slate-800">
                     <th className="p-3 text-left">Rank</th>
                     <th className="p-3 text-left">Player</th>
                     <th className="p-3 text-center">Played</th>
@@ -91,14 +91,14 @@ export const TournamentScreen: React.FC = () => {
             </thead>
             <tbody>
                 {stats.map((stat, idx) => (
-                    <tr key={stat.playerId} className="border-b border-slate-50 last:border-0 hover:bg-slate-50">
-                        <td className="p-3 font-mono text-slate-400 w-12">#{idx + 1}</td>
-                        <td className="p-3 font-medium flex items-center gap-2 text-black">
+                    <tr key={stat.playerId} className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                        <td className="p-3 font-mono text-slate-400 dark:text-slate-500 w-12">#{idx + 1}</td>
+                        <td className="p-3 font-medium flex items-center gap-2 text-slate-900 dark:text-slate-100">
                            {idx === 0 && stat.wins > 0 && <Crown size={14} className="text-yellow-500" />} 
                            {stat.name} 
                         </td>
-                        <td className="p-3 text-center text-slate-500">{stat.matchesPlayed}</td>
-                        <td className="p-3 text-center font-bold text-green-700 text-lg">{stat.wins}</td>
+                        <td className="p-3 text-center text-slate-500 dark:text-slate-400">{stat.matchesPlayed}</td>
+                        <td className="p-3 text-center font-bold text-green-700 dark:text-green-400 text-lg">{stat.wins}</td>
                     </tr>
                 ))}
             </tbody>
@@ -107,11 +107,11 @@ export const TournamentScreen: React.FC = () => {
 
       {/* Upcoming Games */}
       <div className="space-y-2">
-          <h3 className="font-bold text-slate-700 flex items-center gap-2 text-sm uppercase">
+          <h3 className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2 text-sm uppercase">
               <Calendar size={16} /> Upcoming Matches
           </h3>
           {upcomingMatches.length === 0 && isTieBreakerNeeded() && (
-              <div className="p-8 text-center bg-yellow-50 rounded-xl border border-yellow-200 text-yellow-800">
+              <div className="p-8 text-center bg-yellow-50 dark:bg-yellow-900/20 rounded-xl border border-yellow-200 dark:border-yellow-800 text-yellow-800 dark:text-yellow-400">
                   <h3 className="font-bold text-lg mb-1">Tie-Breaker!</h3>
                   <p className="text-sm mb-4">
                       {tieBreakerPlayers.map(p => p.name).join(', ')} are tied. A playoff round will be generated.
@@ -122,7 +122,7 @@ export const TournamentScreen: React.FC = () => {
               </div>
           )}
           {upcomingMatches.length === 0 && !isTieBreakerNeeded() && (
-              <div className="p-8 text-center bg-green-50 rounded-xl border border-green-100 text-green-800">
+              <div className="p-8 text-center bg-green-50 dark:bg-green-900/20 rounded-xl border border-green-100 dark:border-green-800 text-green-800 dark:text-green-400">
                   <h3 className="font-bold text-lg mb-1">Tournament Complete!</h3>
                   <p className="text-sm mb-4">The winner is {stats.length > 0 ? stats[0].name : 'N/A'}</p>
                   <Button onClick={finishAndSaveTournament}>Finish & Save Tournament</Button>
@@ -133,10 +133,10 @@ export const TournamentScreen: React.FC = () => {
                 const p1Name = getPlayerName(match.player1Id);
                 const p2Name = getPlayerName(match.player2Id);
                 return (
-                    <div key={match.id} className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm flex justify-between items-center">
-                        <div className="flex items-center gap-3 text-slate-800 font-medium">
+                    <div key={match.id} className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm flex justify-between items-center">
+                        <div className="flex items-center gap-3 text-slate-800 dark:text-slate-200 font-medium">
                             <span>{p1Name}</span>
-                            <span className="text-slate-300 text-xs font-bold">VS</span>
+                            <span className="text-slate-300 dark:text-slate-600 text-xs font-bold">VS</span>
                             <span>{p2Name}</span>
                         </div>
                         <Button size="sm" onClick={() => startTournamentMatch(match.id)}>
@@ -151,20 +151,20 @@ export const TournamentScreen: React.FC = () => {
       {/* Finished Games */}
       {finishedMatches.length > 0 && (
         <div className="space-y-2 pt-4">
-             <h3 className="font-bold text-slate-400 text-xs uppercase">Completed</h3>
+             <h3 className="font-bold text-slate-400 dark:text-slate-500 text-xs uppercase">Completed</h3>
              <div className="opacity-70">
                 {finishedMatches.map(match => {
                     const p1Name = getPlayerName(match.player1Id);
                     const p2Name = getPlayerName(match.player2Id);
                     const winnerName = getPlayerName(match.winnerId || '');
                     return (
-                        <div key={match.id} className="bg-slate-50 p-3 rounded border border-slate-100 flex justify-between items-center mb-2 text-sm">
-                            <div className="flex items-center gap-2 text-slate-600">
-                                <span className={match.winnerId === match.player1Id ? 'font-bold text-green-700' : ''}>{p1Name}</span>
-                                <span className="text-slate-300 text-xs">vs</span>
-                                <span className={match.winnerId === match.player2Id ? 'font-bold text-green-700' : ''}>{p2Name}</span>
+                        <div key={match.id} className="bg-slate-50 dark:bg-slate-800 p-3 rounded border border-slate-100 dark:border-slate-700 flex justify-between items-center mb-2 text-sm">
+                            <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                                <span className={match.winnerId === match.player1Id ? 'font-bold text-green-700 dark:text-green-400' : ''}>{p1Name}</span>
+                                <span className="text-slate-300 dark:text-slate-600 text-xs">vs</span>
+                                <span className={match.winnerId === match.player2Id ? 'font-bold text-green-700 dark:text-green-400' : ''}>{p2Name}</span>
                             </div>
-                            <div className="flex items-center gap-1 text-green-600 text-xs font-bold">
+                            <div className="flex items-center gap-1 text-green-600 dark:text-green-400 text-xs font-bold">
                                 Winner: {winnerName} <CheckCircle2 size={12} />
                             </div>
                         </div>

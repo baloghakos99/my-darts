@@ -83,9 +83,9 @@ export const GameScreen: React.FC = () => {
             onClick={() => addHit({ value: num, multiplier, isBull: false, timestamp: Date.now() })}
             className={`leading-tight
               h-12 sm:h-14 rounded-md font-bold text-lg shadow-sm transition-all
-              ${!isInputDisabled && multiplier === 1 ? 'bg-white border border-slate-200 text-slate-800 hover:bg-slate-50' : ''}
-              ${!isInputDisabled && multiplier === 2 ? 'bg-blue-50 border border-blue-200 text-blue-800 hover:bg-blue-100' : ''}
-              ${!isInputDisabled && multiplier === 3 ? 'bg-purple-50 border border-purple-200 text-purple-800 hover:bg-purple-100' : ''}
+              ${!isInputDisabled && multiplier === 1 ? 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700' : ''}
+              ${!isInputDisabled && multiplier === 2 ? 'bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50' : ''}
+              ${!isInputDisabled && multiplier === 3 ? 'bg-purple-50 dark:bg-purple-900/30 border border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/50' : ''}
             `}
           >
             {multiplier === 1 ? num : multiplier === 2 ? `D${num}` : `T${num}`}
@@ -115,7 +115,7 @@ export const GameScreen: React.FC = () => {
       <div className="flex flex-col items-center justify-center mb-4 min-h-[3rem]">
         <div className="flex gap-2 mb-1 min-h-[28px]">
             {activeMatch.currentTurnHits.map((h, i) => (
-                <div key={i} className="px-3 py-1 bg-slate-800 text-white text-sm font-bold rounded shadow-sm animate-in fade-in slide-in-from-bottom-2">
+                <div key={i} className="px-3 py-1 bg-slate-800 dark:bg-slate-700 text-white text-sm font-bold rounded shadow-sm animate-in fade-in slide-in-from-bottom-2">
                     {h.value === 0 ? 'MISS' : (h.isBull ? (h.multiplier === 2 ? 'DB' : 'SB') : (h.multiplier === 3 ? 'T' : h.multiplier === 2 ? 'D' : '') + h.value)}
                 </div>
             ))}
@@ -139,12 +139,12 @@ export const GameScreen: React.FC = () => {
       <div className="flex-1 flex flex-col gap-4">
         
         {/* Mobile Tabs */}
-        <div className="lg:hidden flex rounded-lg bg-slate-100 p-1 mb-2">
+        <div className="lg:hidden flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1 mb-2">
             {['S', 'D', 'T'].map((t) => (
                 <button
                     key={t}
                     onClick={() => setMobileTab(t as any)}
-                    className={`flex-1 py-2 text-sm font-bold rounded-md transition-all leading-tight ${mobileTab === t ? 'bg-white shadow text-slate-900' : 'text-slate-400'}`}
+                    className={`flex-1 py-2 text-sm font-bold rounded-md transition-all leading-tight ${mobileTab === t ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500'}`}
                 >
                     {t === 'S' ? 'Single' : t === 'D' ? 'Double' : 'Triple'}
                 </button>
@@ -190,7 +190,7 @@ export const GameScreen: React.FC = () => {
       </div>
 
       {/* Action Bar */}
-      <div className="sticky bottom-0 bg-white/90 backdrop-blur-sm border-t border-slate-200 p-4 -mx-4 sm:mx-0 mt-4 flex gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+      <div className="sticky bottom-0 bg-white/90 dark:bg-slate-950/90 backdrop-blur-sm border-t border-slate-200 dark:border-slate-800 p-4 -mx-4 sm:mx-0 mt-4 flex gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
         {activeMatch.currentTurnHits.length > 0 ? (
             <Button variant="outline" size="lg" className="flex-1 py-4 text-base" onClick={undoLastHit}>
                 <Undo2 className="mr-2 h-5 w-5" /> Undo

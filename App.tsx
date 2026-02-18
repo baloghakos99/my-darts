@@ -3,10 +3,11 @@ import React, { useState } from 'react';
 import { GameProvider, useGame } from './context/GameContext';
 import { SetupScreen } from './components/SetupScreen';
 import { GameScreen } from './components/GameScreen';
-import { StatsScreen } from './components/StatsScreen'; // Assuming you have a settings context
+import { StatsScreen } from './components/StatsScreen';
 import { TournamentScreen } from './components/TournamentScreen';
 import { LayoutGrid, Play, History, Trophy, LogOut, User as UserIcon, Settings } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import AuthScreen from './components/AuthScreen';
 import UsernamePrompt from './components/UsernamePrompt';
 import ProfileScreen from './components/ProfileScreen';
@@ -33,7 +34,6 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
 
   const renderView = () => {
     if (view === 'game') {
-      console.log('activeMatch:', activeMatch)
         if (!activeMatch) return <div className="text-center p-10">No active match. Go to Setup.</div>;
         // Conditionally render based on the setting
 
@@ -57,17 +57,17 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-slate-900 font-sans">
+    <div className="min-h-screen flex flex-col bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-50 font-sans">
       {/* Main Content Area */}
       <main className="flex-1 overflow-y-auto pb-20 md:pb-0">
         {renderView()}
       </main>
 
       {/* Mobile Bottom Nav */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-6 py-3 flex justify-around items-center z-50 md:static md:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 px-6 py-3 flex justify-around items-center z-50 md:static md:hidden">
         <button 
             onClick={() => setView('setup')}
-            className={`flex flex-col items-center gap-1 text-xs font-medium ${view === 'setup' ? 'text-green-600' : 'text-slate-400'}`}
+            className={`flex flex-col items-center gap-1 text-xs font-medium ${view === 'setup' ? 'text-green-600' : 'text-slate-400 dark:text-slate-500'}`}
         >
             <LayoutGrid size={20} />
             Setup
@@ -76,7 +76,7 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
         {activeTournament ? (
             <button 
               onClick={() => setView('tournament')}
-              className={`flex flex-col items-center gap-1 text-xs font-medium ${view === 'tournament' ? 'text-green-600' : 'text-slate-400'}`}
+              className={`flex flex-col items-center gap-1 text-xs font-medium ${view === 'tournament' ? 'text-green-600' : 'text-slate-400 dark:text-slate-500'}`}
             >
               <Trophy size={20} />
               Tourney
@@ -85,9 +85,9 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
              <button 
               onClick={() => setView('game')}
               disabled={!activeMatch || activeMatch.isFinished}
-              className={`flex flex-col items-center gap-1 text-xs font-medium ${view === 'game' ? 'text-green-600' : 'text-slate-400'} disabled:opacity-30`}
+              className={`flex flex-col items-center gap-1 text-xs font-medium ${view === 'game' ? 'text-green-600' : 'text-slate-400 dark:text-slate-500'} disabled:opacity-30`}
             >
-                <div className={`p-2 rounded-full -mt-6 border-4 border-slate-50 ${view === 'game' ? 'bg-green-600 text-white' : 'bg-slate-800 text-white'}`}>
+                <div className={`p-2 rounded-full -mt-6 border-4 border-slate-50 dark:border-slate-900 ${view === 'game' ? 'bg-green-600 text-white' : 'bg-slate-800 dark:bg-slate-700 text-white'}`}>
                     <Play size={20} fill="currentColor" />
                 </div>
                 Game
@@ -96,40 +96,36 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
 
         <button 
           onClick={() => setView('stats')}
-          className={`flex flex-col items-center gap-1 text-xs font-medium ${view === 'stats' ? 'text-green-600' : 'text-slate-400'}`}
+          className={`flex flex-col items-center gap-1 text-xs font-medium ${view === 'stats' ? 'text-green-600' : 'text-slate-400 dark:text-slate-500'}`}
         >
           <History size={20} />
           Stats
         </button>
-        <button onClick={() => setView('profile')} className={`flex flex-col items-center gap-1 text-xs font-medium text-slate-400`}> 
+        <button onClick={() => setView('profile')} className="flex flex-col items-center gap-1 text-xs font-medium text-slate-400 dark:text-slate-500"> 
           <UserIcon size={20} />
           Profile
         </button>
-        <button onClick={() => setView('friends')} className={`flex flex-col items-center gap-1 text-xs font-medium text-slate-400`}> 
+        <button onClick={() => setView('friends')} className="flex flex-col items-center gap-1 text-xs font-medium text-slate-400 dark:text-slate-500"> 
           <Trophy size={20} />
           Friends
         </button>
       </nav>
       
       {/* Desktop Nav Header */}
-      <header className="hidden md:flex items-center justify-between px-8 py-4 bg-white border-b border-slate-200">
-          <div className="flex items-center gap-2 font-[Roboto_Slab] font-bold text-xl text-green-800">
+      <header className="hidden md:flex items-center justify-between px-8 py-4 bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-2 font-[Roboto_Slab] font-bold text-xl text-green-800 dark:text-green-400">
             <div className="w-8 h-8 bg-green-600 rounded-lg flex items-center justify-center text-white">D</div>
             DartCounter Pro
           </div>
           <div className="flex gap-6">
-            <button onClick={() => setView('setup')} className={`font-medium hover:text-green-600 ${view === 'setup' ? 'text-green-600' : 'text-slate-500'}`}>Lobby</button>
-            {/* {activeTournament && ( */}
-                <button onClick={() => setView('tournament')} className={`font-medium hover:text-green-600 ${view === 'tournament' ? 'text-green-600' : 'text-slate-500'}`}>Tournament</button>
-            {/* )} */}
-            <button onClick={() => setView('game')} disabled={!activeMatch || activeMatch.isFinished} className={`font-medium hover:text-green-600 disabled:opacity-50 ${view === 'game' ? 'text-green-600' : 'text-slate-500'}`}>Current Match</button>
-            <button onClick={() => setView('stats')} className={`font-medium hover:text-green-600 ${view === 'stats' ? 'text-green-600' : 'text-slate-500'}`}>Statistics</button>
-            <button onClick={() => setView('profile')} className="font-medium text-slate-500 hover:text-green-600">Profile</button>
-            <button onClick={() => setView('friends')} className="font-medium text-slate-500 hover:text-green-600">Friends</button>
-            <button onClick={signOut} className="font-medium text-slate-500 hover:text-red-600">Sign out</button>
+            <button onClick={() => setView('setup')} className={`font-medium hover:text-green-600 ${view === 'setup' ? 'text-green-600' : 'text-slate-500 dark:text-slate-400'}`}>Lobby</button>
+            <button onClick={() => setView('tournament')} className={`font-medium hover:text-green-600 ${view === 'tournament' ? 'text-green-600' : 'text-slate-500 dark:text-slate-400'}`}>Tournament</button>
+            <button onClick={() => setView('game')} disabled={!activeMatch || activeMatch.isFinished} className={`font-medium hover:text-green-600 disabled:opacity-50 ${view === 'game' ? 'text-green-600' : 'text-slate-500 dark:text-slate-400'}`}>Current Match</button>
+            <button onClick={() => setView('stats')} className={`font-medium hover:text-green-600 ${view === 'stats' ? 'text-green-600' : 'text-slate-500 dark:text-slate-400'}`}>Statistics</button>
+            <button onClick={() => setView('profile')} className="font-medium text-slate-500 dark:text-slate-400 hover:text-green-600">Profile</button>
+            <button onClick={() => setView('friends')} className="font-medium text-slate-500 dark:text-slate-400 hover:text-green-600">Friends</button>
+            <button onClick={signOut} className="font-medium text-slate-500 dark:text-slate-400 hover:text-red-600">Sign out</button>
           </div>
-
-          
       </header>
     </div>
   );
@@ -155,7 +151,9 @@ const AuthGate: React.FC = () => {
 const App: React.FC = () => {
   return (
     <AuthProvider>
-      <AuthGate />
+      <ThemeProvider>
+        <AuthGate />
+      </ThemeProvider>
     </AuthProvider>
   );
 };

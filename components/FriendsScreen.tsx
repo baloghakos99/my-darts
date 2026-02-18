@@ -123,8 +123,8 @@ export const FriendsScreen: React.FC = () => {
     <div className="flex flex-col h-full max-w-5xl mx-auto p-2 sm:p-4">
       <div className="mb-4 flex items-baseline justify-between">
         <div>
-          <h2 className="text-xl font-bold text-slate-800">Friends</h2>
-          <p className="text-sm text-slate-400">Search users by username and manage friend requests</p>
+          <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100">Friends</h2>
+          <p className="text-sm text-slate-400 dark:text-slate-500">Search users by username and manage friend requests</p>
         </div>
         <div>
           <Button variant="ghost" size="sm" onClick={handleRefresh} disabled={refreshing}>
@@ -134,31 +134,31 @@ export const FriendsScreen: React.FC = () => {
       </div>
 
       <div className="space-y-4">
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-          <h3 className="font-bold mb-2">Find Friends</h3>
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-4">
+          <h3 className="font-bold mb-2 text-slate-800 dark:text-slate-100">Find Friends</h3>
           <form onSubmit={doSearch} className="flex gap-2 mb-4">
-            <input className="flex-1 p-2 border rounded" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by username" />
+            <input className="flex-1 p-2 border rounded bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by username" />
             <Button type="submit" disabled={loading}>{loading ? 'Searching...' : 'Search'}</Button>
           </form>
-          <div className="border-t border-slate-100 pt-4">
-            <h4 className="text-xs font-bold text-slate-400 uppercase mb-2">Result</h4>
-            {loading && <div>Searching…</div>}
-            {!loading && result === null && <div className="text-slate-400 text-sm">No user found.</div>}
+          <div className="border-t border-slate-100 dark:border-slate-700 pt-4">
+            <h4 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase mb-2">Result</h4>
+            {loading && <div className="text-slate-600 dark:text-slate-300">Searching…</div>}
+            {!loading && result === null && <div className="text-slate-400 dark:text-slate-500 text-sm">No user found.</div>}
             {!loading && result && (
               <div className="flex items-center justify-between">
                 <div>
-                  <div className="font-medium">{result.username || result.email}</div>
-                  <div className="text-xs text-slate-500">{result.email}</div>
+                  <div className="font-medium text-slate-800 dark:text-slate-200">{result.username || result.email}</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">{result.email}</div>
                 </div>
                 <div>
                   {result.id === user?.uid ? (
-                    <div className="text-slate-400">This is you</div>
+                    <div className="text-slate-400 dark:text-slate-500">This is you</div>
                   ) : isFriend(result.id) ? (
                     <div className="text-green-600">Friends</div>
                   ) : isRequestSent(result.id) ? (
-                    <div className="text-slate-500">Request sent</div>
+                    <div className="text-slate-500 dark:text-slate-400">Request sent</div>
                   ) : isRequestReceived(result.id) ? (
-                    <div className="text-slate-500">They requested you</div>
+                    <div className="text-slate-500 dark:text-slate-400">They requested you</div>
                   ) : (
                     <Button onClick={() => onSendRequest(result.id)}>Send Request</Button>
                   )}
@@ -168,28 +168,28 @@ export const FriendsScreen: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-          <h3 className="font-bold mb-2">Pending Requests</h3>
-          {pendingProfiles.length === 0 && <div className="text-slate-400">No pending requests</div>}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-4">
+          <h3 className="font-bold mb-2 text-slate-800 dark:text-slate-100">Pending Requests</h3>
+          {pendingProfiles.length === 0 && <div className="text-slate-400 dark:text-slate-500">No pending requests</div>}
           {pendingProfiles.map(p => (
-            <div key={p.id} className="flex items-center justify-between py-2 border-t first:border-t-0">
+            <div key={p.id} className="flex items-center justify-between py-2 border-t dark:border-slate-700 first:border-t-0">
               <div>
-                <div className="font-medium">{p.username || p.email}</div>
-                <div className="text-xs text-slate-500">{p.email}</div>
+                <div className="font-medium text-slate-800 dark:text-slate-200">{p.username || p.email}</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">{p.email}</div>
               </div>
-              <div className="text-slate-500">Request sent</div>
+              <div className="text-slate-500 dark:text-slate-400">Request sent</div>
             </div>
           ))}
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-          <h3 className="font-bold mb-2">Incoming Requests</h3>
-          {incomingProfiles.length === 0 && <div className="text-slate-400">No incoming requests</div>}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-4">
+          <h3 className="font-bold mb-2 text-slate-800 dark:text-slate-100">Incoming Requests</h3>
+          {incomingProfiles.length === 0 && <div className="text-slate-400 dark:text-slate-500">No incoming requests</div>}
           {incomingProfiles.map(p => (
-            <div key={p.id} className="flex items-center justify-between py-2 border-t first:border-t-0">
+            <div key={p.id} className="flex items-center justify-between py-2 border-t dark:border-slate-700 first:border-t-0">
               <div>
-                <div className="font-medium">{p.username || p.email}</div>
-                <div className="text-xs text-slate-500">{p.email}</div>
+                <div className="font-medium text-slate-800 dark:text-slate-200">{p.username || p.email}</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">{p.email}</div>
               </div>
               <div className="flex gap-2">
                 <Button onClick={() => onAccept(p.id)}>Accept</Button>
@@ -199,16 +199,16 @@ export const FriendsScreen: React.FC = () => {
           ))}
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-          <h3 className="font-bold mb-2">Friends</h3>
-          {friendsProfiles.length === 0 && <div className="text-slate-400">You have no friends yet</div>}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-4">
+          <h3 className="font-bold mb-2 text-slate-800 dark:text-slate-100">Friends</h3>
+          {friendsProfiles.length === 0 && <div className="text-slate-400 dark:text-slate-500">You have no friends yet</div>}
           {friendsProfiles.map(p => (
-            <div key={p.id} className="flex items-center justify-between py-2 border-t first:border-t-0">
+            <div key={p.id} className="flex items-center justify-between py-2 border-t dark:border-slate-700 first:border-t-0">
               <div>
-                <div className="font-medium">{p.username || p.email}</div>
-                <div className="text-xs text-slate-500">{p.email}</div>
+                <div className="font-medium text-slate-800 dark:text-slate-200">{p.username || p.email}</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">{p.email}</div>
               </div>
-              <button onClick={() => onRemoveFriend(p.id)} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-all">
+              <button onClick={() => onRemoveFriend(p.id)} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-full transition-all">
                 <Trash2 size={16} />
               </button>
             </div>
