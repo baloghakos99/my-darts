@@ -229,7 +229,21 @@ export const StatsScreen: React.FC = () => {
                             <BarChart data={x01UserStats} layout="vertical" margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
                                 <XAxis type="number" domain={[0, 100]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12}} />
                                 <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 12}} width={80} />
-                                <Tooltip cursor={{fill: '#f1f5f9'}} contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} formatter={(value: number) => [`${value.toFixed(1)}%`, 'Win Rate']} />
+                                <Tooltip
+                                    cursor={{fill: '#f1f5f9'}}
+                                    content={({ active, payload }) => {
+                                        if (!active || !payload?.length) return null;
+                                        const d = payload[0].payload;
+                                        return (
+                                            <div className="bg-white border border-slate-200 rounded-lg shadow-md px-3 py-2 text-sm">
+                                                <p className="font-bold text-slate-800 mb-1">{d.name}</p>
+                                                <p className="text-green-600">Wins: <span className="font-bold">{d.wins}</span></p>
+                                                <p className="text-red-400">Losses: <span className="font-bold">{d.games - d.wins}</span></p>
+                                                <p className="text-slate-500">Win rate: <span className="font-bold">{d.winPercentage.toFixed(1)}%</span></p>
+                                            </div>
+                                        );
+                                    }}
+                                />
                                 <Bar dataKey="winPercentage" name="Win %" fill="#16a34a" radius={[0, 4, 4, 0]}>
                                 {x01UserStats.map((entry, index) => (
                                     <Cell key={`cell-${index}`} fill={entry.games > 0 ? (index === 0 ? '#16a34a' : '#86efac') : '#e2e8f0'} />
@@ -250,7 +264,21 @@ export const StatsScreen: React.FC = () => {
                             <BarChart data={cricketUserStats} layout="vertical" margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
                                 <XAxis type="number" domain={[0, 100]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12}} />
                                 <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 12}} width={80} />
-                                <Tooltip cursor={{fill: '#f1f5f9'}} contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} formatter={(value: number) => [`${value.toFixed(1)}%`, 'Win Rate']} />
+                                <Tooltip
+                                    cursor={{fill: '#f1f5f9'}}
+                                    content={({ active, payload }) => {
+                                        if (!active || !payload?.length) return null;
+                                        const d = payload[0].payload;
+                                        return (
+                                            <div className="bg-white border border-slate-200 rounded-lg shadow-md px-3 py-2 text-sm">
+                                                <p className="font-bold text-slate-800 mb-1">{d.name}</p>
+                                                <p className="text-green-600">Wins: <span className="font-bold">{d.wins}</span></p>
+                                                <p className="text-red-400">Losses: <span className="font-bold">{d.games - d.wins}</span></p>
+                                                <p className="text-slate-500">Win rate: <span className="font-bold">{d.winPercentage.toFixed(1)}%</span></p>
+                                            </div>
+                                        );
+                                    }}
+                                />
                                 <Bar dataKey="winPercentage" name="Win %" fill="#16a34a" radius={[0, 4, 4, 0]}>
                                 {cricketUserStats.map((entry, index) => (
                                     <Cell key={`cell-${index}`} fill={entry.games > 0 ? (index === 0 ? '#16a34a' : '#86efac') : '#e2e8f0'} />
