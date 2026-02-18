@@ -83,10 +83,10 @@ export const GameScreen2: React.FC = () => {
             onClick={() => addHit({ value: num, multiplier, isBull: false, timestamp: Date.now() })}
             className={`relative text-sm sm:text-base
               h-12 sm:h-14 rounded-md font-bold shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed
-              ${!isInputDisabled && multiplier === 1 ? 'bg-white border border-slate-200 text-slate-800 hover:bg-slate-50' : ''}
-              ${!isInputDisabled && multiplier === 2 ? 'bg-green-50 border-green-200 text-slate-800 hover:bg-green-100' : ''} 
-              ${!isInputDisabled && multiplier === 3 ? 'bg-green-100 border-green-300 text-slate-800 hover:bg-green-200' : ''}
-            `} // Added dark mode styles
+              ${!isInputDisabled && multiplier === 1 ? 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700' : ''}
+              ${!isInputDisabled && multiplier === 2 ? 'bg-green-50 dark:bg-green-900/40 border border-green-200 dark:border-green-800 text-slate-800 dark:text-green-200 hover:bg-green-100 dark:hover:bg-green-900/60' : ''}
+              ${!isInputDisabled && multiplier === 3 ? 'bg-green-100 dark:bg-green-900/60 border border-green-300 dark:border-green-700 text-slate-800 dark:text-green-100 hover:bg-green-200 dark:hover:bg-green-900/80' : ''}
+            `}
           >
             {num}
             {multiplier > 1 && (
@@ -124,7 +124,7 @@ export const GameScreen2: React.FC = () => {
       <div className="flex flex-col items-center justify-center mb-4 min-h-[3rem]">
         <div className="flex gap-2 mb-1 min-h-[28px]">
             {activeMatch.currentTurnHits.map((h, i) => (
-                <div key={i} className="px-3 py-1 bg-slate-800 text-white text-sm font-bold rounded shadow-sm animate-in fade-in slide-in-from-bottom-2">
+                <div key={i} className="px-3 py-1 bg-slate-800 dark:bg-slate-700 text-white text-sm font-bold rounded shadow-sm animate-in fade-in slide-in-from-bottom-2">
                     {h.value === 0 ? 'MISS' : (h.isBull ? (h.multiplier === 2 ? 'DB' : 'SB') : (h.multiplier === 3 ? 'T' : h.multiplier === 2 ? 'D' : '') + h.value)}
                 </div>
             ))}
@@ -161,27 +161,27 @@ export const GameScreen2: React.FC = () => {
                     {renderNumberGrid(3)}
                 </div>
                     <div className="grid grid-cols-2 gap-1 mt-10">
-                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 1, isBull: true, timestamp: Date.now() })} className={`h-10 font-bold rounded-md shadow-md transition-all leading-tight mt-2 ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-green-600 text-white active:scale-95'}`}>25</button>
-                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 2, isBull: true, timestamp: Date.now() })} className={`h-10 font-bold rounded-md shadow-md transition-all leading-tight mt-2 ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-red-600 text-white active:scale-95'}`}>BULL (50)</button>
+                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 1, isBull: true, timestamp: Date.now() })} className={`h-10 font-bold rounded-md shadow-md transition-all leading-tight mt-2 ${isInputDisabled ? 'bg-slate-200 dark:bg-slate-700 text-slate-400 dark:text-slate-500 opacity-50' : 'bg-green-600 text-white active:scale-95'}`}>25</button>
+                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 2, isBull: true, timestamp: Date.now() })} className={`h-10 font-bold rounded-md shadow-md transition-all leading-tight mt-2 ${isInputDisabled ? 'bg-slate-200 dark:bg-slate-700 text-slate-400 dark:text-slate-500 opacity-50' : 'bg-red-600 text-white active:scale-95'}`}>BULL (50)</button>
                     </div>
             </div>
 
             {/* Desktop View: Show all side-by-side */}
             <div className="hidden lg:grid grid-cols-3 gap-6">
                 <div className="space-y-2">
-                    <div className="text-center font-bold text-slate-400 text-sm mb-2">SINGLES</div>
+                    <div className="text-center font-bold text-slate-400 dark:text-slate-500 text-sm mb-2">SINGLES</div>
                     {renderNumberGrid(1)}
                     <div className="grid grid-cols-2 gap-2 mt-2">
-                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 1, isBull: true, timestamp: Date.now() })} className={`h-12 font-bold rounded-md transition-all leading-tight ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-green-600 text-white active:scale-95'}`}>25</button>
-                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 2, isBull: true, timestamp: Date.now() })} className={`h-12 font-bold rounded-md transition-all leading-tight ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-red-600 text-white active:scale-95'}`}>50</button>
+                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 1, isBull: true, timestamp: Date.now() })} className={`h-12 font-bold rounded-md transition-all leading-tight ${isInputDisabled ? 'bg-slate-200 dark:bg-slate-700 text-slate-400 dark:text-slate-500 opacity-50' : 'bg-green-600 text-white active:scale-95'}`}>25</button>
+                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 2, isBull: true, timestamp: Date.now() })} className={`h-12 font-bold rounded-md transition-all leading-tight ${isInputDisabled ? 'bg-slate-200 dark:bg-slate-700 text-slate-400 dark:text-slate-500 opacity-50' : 'bg-red-600 text-white active:scale-95'}`}>50</button>
                     </div>
                 </div>
                 <div className="space-y-2">
-                    <div className="text-center font-bold text-slate-400 text-sm mb-2">DOUBLES</div>
+                    <div className="text-center font-bold text-slate-400 dark:text-slate-500 text-sm mb-2">DOUBLES</div>
                     {renderNumberGrid(2)}
                 </div>
                 <div className="space-y-2">
-                    <div className="text-center font-bold text-slate-400 text-sm mb-2">TRIPLES</div>
+                    <div className="text-center font-bold text-slate-400 dark:text-slate-500 text-sm mb-2">TRIPLES</div>
                     {renderNumberGrid(3)}
                 </div>
             </div>
@@ -189,7 +189,7 @@ export const GameScreen2: React.FC = () => {
       </div>
 
       {/* Action Bar */}
-      <div className="sticky bottom-0 bg-white/90  backdrop-blur-sm border-t border-slate-200 p-4 -mx-4 sm:mx-0 mt-4 flex gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+      <div className="sticky bottom-0 bg-white/90 dark:bg-slate-950/90 backdrop-blur-sm border-t border-slate-200 dark:border-slate-800 p-4 -mx-4 sm:mx-0 mt-4 flex gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
         {activeMatch.currentTurnHits.length > 0 ? (
             <Button variant="outline" size="lg" className="flex-1 py-4 text-base" onClick={undoLastHit}>
                 <Undo2 className="mr-2 h-5 w-5" /> Undo
