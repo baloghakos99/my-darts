@@ -1,5 +1,5 @@
-import React from 'react';
-import { Trophy } from 'lucide-react';
+import React, { useState } from 'react';
+import { Loader2, Trophy } from 'lucide-react';
 import { Button } from './Button';
 
 interface UserProfile {
@@ -11,7 +11,7 @@ interface MatchFinishedScreenProps {
   winner: UserProfile | undefined;
   rankedPlayers: any;
   matchPlayerProfiles: UserProfile[];
-  endMatch: (rematch?: boolean) => void;
+  endMatch: (rematch?: boolean) => void | Promise<void>;
   undoLastHit: () => void;
   isTournamentMatch: boolean;
 }
@@ -24,6 +24,19 @@ export const MatchFinishedScreen: React.FC<MatchFinishedScreenProps> = ({
   undoLastHit,
   isTournamentMatch,
 }) => {
+  const [loadingAction, setLoadingAction] = useState<'rematch' | 'finish' | null>(null);
+  const isLoading = loadingAction !== null;
+
+  const handleEndMatch = async (rematch?: boolean) => {
+    if (isLoading) return;
+    setLoadingAction(rematch ? 'rematch' : 'finish');
+    try {
+      await Promise.resolve(endMatch(rematch));
+    } finally {
+      setLoadingAction(null);
+    }
+  };
+
   return (
     <div className="flex flex-col items-center justify-center min-h-[70vh] space-y-8 p-6 text-center animate-in zoom-in-95 duration-300">
         <div className="w-32 h-32 bg-yellow-100 rounded-full flex items-center justify-center text-yellow-600 shadow-xl ring-8 ring-yellow-50">
@@ -53,10 +66,14 @@ export const MatchFinishedScreen: React.FC<MatchFinishedScreenProps> = ({
         </div>
         <div className="flex flex-col gap-3 w-full max-w-xs">
             {!isTournamentMatch && (
-              <Button size="lg" onClick={() => endMatch(true)} className="w-full shadow-lg shadow-green-200">Rematch</Button>
+              <Button size="lg" onClick={() => handleEndMatch(true)} disabled={isLoading} className="w-full shadow-lg shadow-green-200">
+                {loadingAction === 'rematch' ? <span className="inline-flex items-center gap-2"><Loader2 className="h-5 w-5 animate-spin" />Loading…</span> : 'Rematch'}
+              </Button>
             )}
-            <Button size="lg" variant="outline" onClick={()=>endMatch()} className="w-full">Finish Match</Button>
-            <Button size="lg" variant="ghost" onClick={undoLastHit} className="w-full text-slate-600">Go Back & Edit</Button>
+            <Button size="lg" variant="outline" onClick={() => handleEndMatch()} disabled={isLoading} className="w-full">
+              {loadingAction === 'finish' ? <span className="inline-flex items-center gap-2"><Loader2 className="h-5 w-5 animate-spin" />Loading…</span> : 'Finish Match'}
+            </Button>
+            <Button size="lg" variant="ghost" onClick={undoLastHit} disabled={isLoading} className="w-full text-slate-600">Go Back & Edit</Button>
         </div>
     </div>
   );

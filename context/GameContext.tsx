@@ -49,7 +49,6 @@ interface GameContextType {
   resumeMatch: () => void;
   
   exportData: () => string;
-  importData: (json: string) => boolean;
 
   // New state to hold profiles for the current match
   matchPlayerProfiles: any[];
