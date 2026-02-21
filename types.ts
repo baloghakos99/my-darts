@@ -13,6 +13,19 @@ export interface Player {
   name: string;
   gamesPlayed: number;
   gamesWon: number;
+
+  // X01 averages (first 3 rounds = 9 darts, first 4 rounds = 12 darts)
+  best9DartAvg?: number;
+  overall9DartAvg?: number;
+  x01Matches9DartCount?: number;
+
+  best12DartAvg?: number;
+  overall12DartAvg?: number;
+  x01Matches12DartCount?: number;
+
+  // All-time records
+  allTimeHighestThrow?: number;    // best single-visit score (all modes)
+  allTimeHighestCheckout?: number; // highest winning turn score (X01 only)
 }
 
 export interface Hit {
@@ -34,7 +47,8 @@ export interface Turn {
   playerId: string;
   hits: Hit[];
   startScore: number; // Snapshot of score before turn (for bust logic)
-  turnStartPlayers: PlayerScore[]
+  turnStartPlayers: PlayerScore[];
+  isBust?: boolean;   // True when the game's own bust logic reverted the score
 }
 
 export interface Match {
@@ -66,6 +80,7 @@ export interface MatchSummary {
   playerNames: string[];  // Display names
   winnerName: string;     // Display winner
   finalScores: { playerId: string; name: string; score: number }[];
+  history?: Turn[];       // Full turn-by-turn record
 }
 
 // --- Tournament Types ---

@@ -637,11 +637,20 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   const nextPlayer = () => {
     if (!activeMatch) return;
     const currentPlayer = activeMatch.players[activeMatch.currentTurnIndex];
+    const { bust } = calculateTurnResult(
+        activeMatch.turnStartPlayers,
+        activeMatch.currentTurnHits,
+        activeMatch.mode,
+        activeMatch.currentTurnIndex,
+        activeMatch.checkoutMode,
+        activeMatch.cricketMode
+    );
     const turn: Turn = {
         playerId: currentPlayer.playerId,
         hits: activeMatch.currentTurnHits,
         startScore: activeMatch.turnStartPlayers[activeMatch.currentTurnIndex].currentScore,
         turnStartPlayers: activeMatch.turnStartPlayers, // Save the state before this turn
+        isBust: bust,
     };
 
     if (activeMatch.isFinished) {
@@ -663,8 +672,18 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
   const endMatch = async (rematch = false) => {
     if (!activeMatch) return;
-    
 
+    // The winning turn is created in nextPlayer() but NOT added to history before endMatch()
+    // is called. Reconstruct it here so all calculations and saves include it.
+    const winningPlayer = activeMatch.players[activeMatch.currentTurnIndex];
+    const winningTurn: Turn = {
+      playerId: winningPlayer.playerId,
+      hits: activeMatch.currentTurnHits,
+      startScore: activeMatch.turnStartPlayers[activeMatch.currentTurnIndex].currentScore,
+      turnStartPlayers: activeMatch.turnStartPlayers,
+      isBust: false,
+    };
+    const fullHistory = [winningTurn, ...activeMatch.history];
 
     // Save Match to Firestore
     if(activeMatch.players.length >= 2){
@@ -683,7 +702,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
               name: matchPlayerProfiles.find(pl => pl.id === p.playerId)?.username || 'Unknown',
               score: p.currentScore
             })
-          )
+          ),
+          history: fullHistory,
         };
 
         await addDoc(collection(db, 'matches'), summary);
@@ -693,18 +713,60 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     }
 
     // Update Player Stats in Firestore
-    activeMatch.players.forEach(async (mp) => {
-        const playerRef = doc(db, 'players', mp.playerId);
-        // This part needs to be updated if you track stats on the user object
-        // For now, this part is commented out as it references the old 'players' collection logic
-        // if (p) {
-        //     const newStats = {
-        //         gamesPlayed: p.gamesPlayed + 1,
-        //         gamesWon: mp.playerId === activeMatch.winnerId ? p.gamesWon + 1 : p.gamesWon
-        //     };
-        //     await updateDoc(playerRef, newStats);
-        // }
-    });
+    const isX01 = activeMatch.mode === GameMode.X01_301 || activeMatch.mode === GameMode.X01_501;
+    const getTurnScore = (turn: Turn) =>
+      turn.hits.reduce((sum, hit) => sum + hit.value * hit.multiplier, 0);
+
+    await Promise.all(activeMatch.players.map(async (mp) => {
+      try {
+        const userRef = doc(db, 'users', mp.playerId);
+        const userSnap = await getDoc(userRef);
+        if (!userSnap.exists()) return;
+
+        const userData = userSnap.data();
+
+        // fullHistory is newest-first; filter per player then reverse to get oldest-first
+        const playerTurnsNewestFirst = fullHistory.filter(t => t.playerId === mp.playerId);
+        const playerTurns = [...playerTurnsNewestFirst].reverse();
+
+        // Use the bust flag stamped on each turn at the time it was played.
+        // This is guaranteed to match the game's own bust logic exactly.
+        const effectiveScores = playerTurns.map((turn) =>
+          turn.isBust ? 0 : getTurnScore(turn)
+        );
+
+        const matchHighestThrow = effectiveScores.length > 0 ? Math.max(...effectiveScores) : 0;
+
+        const updates: Record<string, any> = {
+          allTimeHighestThrow: Math.max(userData.allTimeHighestThrow ?? 0, matchHighestThrow),
+        };
+
+        if (isX01 && playerTurns.length >= 1) {
+          const scores9 = effectiveScores.slice(0, Math.min(effectiveScores.length, 3));
+          const matchAvg9 = scores9.reduce((sum, s) => sum + s, 0) / scores9.length;
+          const count9 = userData.x01Matches9DartCount ?? 0;
+          updates.best9DartAvg = Math.max(userData.best9DartAvg ?? 0, matchAvg9);
+          updates.overall9DartAvg = ((userData.overall9DartAvg ?? 0) * count9 + matchAvg9) / (count9 + 1);
+          updates.x01Matches9DartCount = count9 + 1;
+
+          const scores12 = effectiveScores.slice(0, Math.min(effectiveScores.length, 4));
+          const matchAvg12 = scores12.reduce((sum, s) => sum + s, 0) / scores12.length;
+          const count12 = userData.x01Matches12DartCount ?? 0;
+          updates.best12DartAvg = Math.max(userData.best12DartAvg ?? 0, matchAvg12);
+          updates.overall12DartAvg = ((userData.overall12DartAvg ?? 0) * count12 + matchAvg12) / (count12 + 1);
+          updates.x01Matches12DartCount = count12 + 1;
+
+          if (mp.playerId === activeMatch.winnerId && playerTurnsNewestFirst.length > 0) {
+            const checkoutScore = getTurnScore(playerTurnsNewestFirst[0]);
+            updates.allTimeHighestCheckout = Math.max(userData.allTimeHighestCheckout ?? 0, checkoutScore);
+          }
+        }
+
+        await updateDoc(userRef, updates);
+      } catch (e) {
+        console.error(`Error updating stats for player ${mp.playerId}:`, e);
+      }
+    }));
 
     // Handle Tournament Update
     if (activeMatch.tournamentId && activeMatch.tournamentMatchId && activeTournament) {

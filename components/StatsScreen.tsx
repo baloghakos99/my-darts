@@ -292,6 +292,42 @@ export const StatsScreen: React.FC = () => {
                 </div>
             </div>
         </div>
+
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+            <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200">Your X01 Averages &amp; Records</h3>
+            <div className="grid grid-cols-2 gap-3">
+                {/* Paired avg cards — best (amber) + overall (blue) */}
+                {[
+                    { label: '9-dart Average', best: currentUser.best9DartAvg, overall: currentUser.overall9DartAvg },
+                    { label: '12-dart Average', best: currentUser.best12DartAvg, overall: currentUser.overall12DartAvg },
+                ].map(({ label, best, overall }) => (
+                    <div key={label} className="bg-slate-50 dark:bg-slate-800 rounded-lg p-4 space-y-2">
+                        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">{label}</div>
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <div className="text-2xl font-bold font-mono text-amber-500">{best != null ? best.toFixed(1) : '—'}</div>
+                                <div className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Best</div>
+                            </div>
+                            <div>
+                                <div className="text-2xl font-bold font-mono text-blue-500">{overall != null ? overall.toFixed(1) : '—'}</div>
+                                <div className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Overall</div>
+                            </div>
+                        </div>
+                    </div>
+                ))}
+                {/* Single-value record cards */}
+                {[
+                    { label: 'Highest Throw', value: currentUser.allTimeHighestThrow },
+                    { label: 'Highest Checkout', value: currentUser.allTimeHighestCheckout },
+                ].map(({ label, value }) => (
+                    <div key={label} className="bg-slate-50 dark:bg-slate-800 rounded-lg p-4">
+                        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">{label}</div>
+                        <div className="text-2xl font-bold font-mono text-green-600">{value ?? '—'}</div>
+                    </div>
+                ))}
+            </div>
+            <p className="text-xs text-slate-400 dark:text-slate-500 italic mt-3">Tracked from matches played after averages feature was enabled.</p>
+        </div>
     </div>);
   };
 
@@ -392,6 +428,59 @@ export const StatsScreen: React.FC = () => {
                               <span className="w-1/3 text-center font-semibold text-slate-600 dark:text-slate-300">Cricket Wins</span>
                               <span className="w-1/3 text-center text-3xl font-bold text-blue-600">{p2Wins.cricket}</span>
                           </div>
+
+                          {/* X01 Averages — paired best (amber) + overall (blue) per metric */}
+                          {[
+                              {
+                                  label: '9-dart Average',
+                                  rows: [
+                                      { sub: 'Best', p1v: p1?.best9DartAvg, p2v: p2?.best9DartAvg, color: 'amber' as const },
+                                      { sub: 'Overall', p1v: p1?.overall9DartAvg, p2v: p2?.overall9DartAvg, color: 'blue' as const },
+                                  ],
+                              },
+                              {
+                                  label: '12-dart Average',
+                                  rows: [
+                                      { sub: 'Best', p1v: p1?.best12DartAvg, p2v: p2?.best12DartAvg, color: 'amber' as const },
+                                      { sub: 'Overall', p1v: p1?.overall12DartAvg, p2v: p2?.overall12DartAvg, color: 'blue' as const },
+                                  ],
+                              },
+                          ].map(({ label, rows }) => (
+                              <div key={label} className="space-y-1">
+                                  <div className="text-center text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide">{label}</div>
+                                  {rows.map(({ sub, p1v, p2v, color }) => {
+                                      const p1Better = p1v != null && (p2v == null || p1v > p2v);
+                                      const p2Better = p2v != null && (p1v == null || p2v > p1v);
+                                      const fmt = (v: number | undefined) => v != null ? v.toFixed(1) : '—';
+                                      const valColor = (better: boolean) => better
+                                          ? (color === 'amber' ? 'text-amber-500' : 'text-blue-500')
+                                          : 'text-slate-400 dark:text-slate-500';
+                                      return (
+                                          <div key={sub} className="flex justify-between items-center">
+                                              <span className={`w-1/3 text-center text-xl font-bold font-mono ${valColor(p1Better)}`}>{fmt(p1v)}</span>
+                                              <span className="w-1/3 text-center text-xs text-slate-400 dark:text-slate-500">{sub}</span>
+                                              <span className={`w-1/3 text-center text-xl font-bold font-mono ${valColor(p2Better)}`}>{fmt(p2v)}</span>
+                                          </div>
+                                      );
+                                  })}
+                              </div>
+                          ))}
+                          {/* Single-value records */}
+                          {[
+                              { label: 'Highest Throw', p1v: p1?.allTimeHighestThrow, p2v: p2?.allTimeHighestThrow },
+                              { label: 'Highest Checkout', p1v: p1?.allTimeHighestCheckout, p2v: p2?.allTimeHighestCheckout },
+                          ].map(({ label, p1v, p2v }) => {
+                              const p1Better = p1v != null && (p2v == null || p1v > p2v);
+                              const p2Better = p2v != null && (p1v == null || p2v > p1v);
+                              const fmt = (v: number | undefined) => v != null ? String(v) : '—';
+                              return (
+                                  <div key={label} className="flex justify-between items-center">
+                                      <span className={`w-1/3 text-center text-xl font-bold font-mono ${p1Better ? 'text-green-600' : 'text-slate-400 dark:text-slate-500'}`}>{fmt(p1v)}</span>
+                                      <span className="w-1/3 text-center text-sm font-semibold text-slate-600 dark:text-slate-300">{label}</span>
+                                      <span className={`w-1/3 text-center text-xl font-bold font-mono ${p2Better ? 'text-green-600' : 'text-slate-400 dark:text-slate-500'}`}>{fmt(p2v)}</span>
+                                  </div>
+                              );
+                          })}
                       </div>
 
                       {/* Recent Matches List in H2H */}
