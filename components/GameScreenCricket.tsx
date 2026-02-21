@@ -81,11 +81,11 @@ export const GameScreenCricket: React.FC = () => {
     const mpr = playerMarksPerRound[player.playerId] || 0;
     return (
       // When active, we add a subtle glow effect instead of changing the background, so hit markers are visible.
-      <div key={player.playerId} className={`flex flex-col border-r border-slate-200 last:border-r-0 transition-all ${isActive ? 'bg-green-50 shadow-lg ring-2 ring-green-200' : 'bg-white'}`}>
+      <div key={player.playerId} className={`flex flex-col border-r border-slate-200 dark:border-slate-700 last:border-r-0 transition-all ${isActive ? 'bg-green-50 dark:bg-green-900/20 shadow-lg ring-2 ring-green-200 dark:ring-green-700' : 'bg-white dark:bg-slate-900'}`}>
         {/* Header */}
-        <div className="p-2 sm:p-3 border-b border-slate-200 text-center">
-          <h3 className="font-bold text-slate-800 truncate text-base">{profile?.username || `Player ${index + 1}`}</h3>
-          <p className="font-mono font-bold text-4xl text-slate-900">{player.currentScore}</p>
+        <div className="p-2 sm:p-3 border-b border-slate-200 dark:border-slate-700 text-center">
+          <h3 className="font-bold text-slate-800 dark:text-slate-100 truncate text-base">{profile?.username || `Player ${index + 1}`}</h3>
+          <p className="font-mono font-bold text-4xl text-slate-900 dark:text-slate-50">{player.currentScore}</p>
         </div>
         {/* Hit Markers */}
         <div className="flex-1">
@@ -93,12 +93,12 @@ export const GameScreenCricket: React.FC = () => {
             const hits = player.cricketMarks && player.cricketMarks[num] || 0;
             const isNumberClosed = activeMatch.players.every(p => (p.cricketMarks?.[num] || 0) >= 3);
             return (
-              <div key={num} className={`flex items-center justify-center h-10 border-b border-slate-200 last:border-b-0 transition-colors ${isNumberClosed ? 'bg-slate-100' : ''}`}>
+              <div key={num} className={`flex items-center justify-center h-10 border-b border-slate-200 dark:border-slate-700 last:border-b-0 transition-colors ${isNumberClosed ? 'bg-slate-100 dark:bg-slate-800' : ''}`}>
                 <div className="flex gap-1.5">
                   {Array.from({ length: 3 }).map((_, i) => (
                     <div
                       key={i}
-                      className={`w-2 h-5 rounded-full transition-all ${hits > i ? 'bg-green-500' : 'bg-slate-200'}`}
+                      className={`w-2 h-5 rounded-full transition-all ${hits > i ? 'bg-green-500' : 'bg-slate-200 dark:bg-slate-700'}`}
                     ></div>
                   ))}
                 </div>
@@ -107,9 +107,9 @@ export const GameScreenCricket: React.FC = () => {
           })}
         </div>
         {/* Footer */}
-        <div className="p-2 border-t border-slate-200 text-center bg-slate-50">
-          <p className="text-xs text-slate-500">MPR</p>
-          <p className="font-bold text-slate-800 text-lg">{mpr.toFixed(2)}</p>
+        <div className="p-2 border-t border-slate-200 dark:border-slate-700 text-center bg-slate-50 dark:bg-slate-800">
+          <p className="text-xs text-slate-500 dark:text-slate-400">MPR</p>
+          <p className="font-bold text-slate-800 dark:text-slate-100 text-lg">{mpr.toFixed(2)}</p>
         </div>
       </div>
     );
@@ -148,14 +148,14 @@ export const GameScreenCricket: React.FC = () => {
       </div>
 
       {/* Main Grid: Inputs + Player Scoreboard Columns */}
-      <div className="my-4 bg-red border border-slate-200 rounded-lg shadow-sm overflow-hidden flex-1 flex flex-col">
+      <div className="my-4 border border-slate-200 dark:border-slate-700 rounded-lg shadow-sm overflow-hidden flex-1 flex flex-col">
         <div
           className="grid overflow-x-auto"
           style={{ gridTemplateColumns: `120px repeat(${activeMatch.players.length}, minmax(110px, 1fr))` }}>
           {/* Input Column */}
-          <div className="flex flex-col border-r border-slate-200 bg-slate-50/50">
+          <div className="flex flex-col border-r border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50">
             {/* Header */}
-            <div className="p-2 sm:p-3 border-b border-slate-200 text-center flex flex-col justify-center gap-1.5 h-[89px]">
+            <div className="p-2 sm:p-3 border-b border-slate-200 dark:border-slate-700 text-center flex flex-col justify-center gap-1.5 h-[89px]">
               <Button
                   variant="outline"
                   size="sm"
@@ -177,7 +177,7 @@ export const GameScreenCricket: React.FC = () => {
             {/* Input Buttons */}
             <div className="flex-1">
               {cricketNumbers.map(num => (
-                <div key={num} className={`flex items-center justify-center h-10 border-b border-slate-200 last:border-b-0 px-2 transition-colors ${activeMatch.players.every(p => (p.cricketMarks?.[num] || 0) >= 3) ? 'bg-slate-100' : ''}`}>
+                <div key={num} className={`flex items-center justify-center h-10 border-b border-slate-200 dark:border-slate-700 last:border-b-0 px-2 transition-colors ${activeMatch.players.every(p => (p.cricketMarks?.[num] || 0) >= 3) ? 'bg-slate-100 dark:bg-slate-800' : ''}`}>
                   <div className="grid grid-cols-3 gap-1 w-full">
                     {[1, 2, 3].map(multiplier => {
                       if (num === 25 && multiplier === 3) return <div key={multiplier}></div>; // No T25
@@ -191,9 +191,9 @@ export const GameScreenCricket: React.FC = () => {
                           disabled={isDisabled}
                           onClick={() => addHit({ value: num, multiplier, isBull, timestamp: Date.now() })}
                           className={`text-xs font-semibold rounded py-1 transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
-                            isInputDisabled ? 'bg-slate-200 text-slate-500' :
-                            isBull ? (multiplier === 1 ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-800 hover:bg-red-200') :
-                            'bg-white hover:bg-slate-100 border border-slate-200'
+                            isInputDisabled ? 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400' :
+                            isBull ? (multiplier === 1 ? 'bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-300 hover:bg-green-200 dark:hover:bg-green-900/60' : 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300 hover:bg-red-200 dark:hover:bg-red-900/60') :
+                            'bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 border border-slate-200 dark:border-slate-600 text-slate-800 dark:text-slate-100'
                           }`}
                         >
                           {label}
@@ -205,7 +205,7 @@ export const GameScreenCricket: React.FC = () => {
               ))}
             </div>
             {/* Footer */}
-            <div className="p-2 border-t border-slate-200 bg-slate-50/50 flex items-center justify-center h-[33px]">
+            <div className="p-2 border-t border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 flex items-center justify-center h-[33px]">
               <Button 
                 variant="primary" 
                 className={`w-full font-bold transition-all h-[30px] ${isInputDisabled && !activeMatch.isFinished ? 'bg-green-700 ring-4 ring-green-100 ring-offset-0 shadow-lg animate-pulse' : 'bg-green-600 hover:bg-green-700'}`} 

@@ -16,6 +16,7 @@ import SettingsScreen from './components/SettingsScreen';
 import { GameScreen2 } from './components/GameScreen2';
 import { GameScreen3 } from './components/GameScreen3';
 import { GameScreenCricket } from './components/GameScreenCricket';
+import { UpdatePrompt } from './components/UpdatePrompt';
 
 type View = 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends' | 'settings';
 
@@ -157,6 +158,7 @@ const App: React.FC = () => {
     <AuthProvider>
       <ThemeProvider>
         <AuthGate />
+        <UpdatePrompt />
       </ThemeProvider>
     </AuthProvider>
   );
