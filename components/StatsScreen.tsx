@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useGame } from '../context/GameContext';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
 import { Trophy, Swords, History as HistoryIcon, User, Medal } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
@@ -13,6 +14,17 @@ type StatsTab = 'overview' | 'h2h' | 'matches' | 'tournaments';
 export const StatsScreen: React.FC = () => {
   const { matchHistory, tournamentHistory } = useGame();
   const { userProfile } = useAuth();
+  const { isDarkMode } = useTheme();
+
+  const chartColors = {
+    tick: isDarkMode ? '#94a3b8' : '#64748b',
+    cursor: isDarkMode ? '#1e293b' : '#f1f5f9',
+    barDisabled: isDarkMode ? '#334155' : '#e2e8f0',
+    tooltipBg: isDarkMode ? '#1e293b' : '#ffffff',
+    tooltipBorder: isDarkMode ? '#334155' : '#e2e8f0',
+    tooltipTitle: isDarkMode ? '#ffffff' : '#0f172a',
+    tooltipMuted: isDarkMode ? '#94a3b8' : '#64748b',
+  };
   const [activeTab, setActiveTab] = useState<StatsTab>('overview');
   const [friendProfiles, setFriendProfiles] = useState<any[]>([]);
 
@@ -110,13 +122,14 @@ export const StatsScreen: React.FC = () => {
 
 
   const RADIAN = Math.PI / 180;
-  const renderCustomizedLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, value }: any) => {
+  const renderCustomizedLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, value, name }: any) => {
     const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
     const x = cx + radius * Math.cos(-midAngle * RADIAN);
     const y = cy + radius * Math.sin(-midAngle * RADIAN);
+    const color = name === 'Wins' ? '#16a34a' : '#ef4444';
 
     return (
-        <text x={x} y={y} fill="white" textAnchor="middle" dominantBaseline="central" className="text-xs font-bold">
+        <text x={x} y={y} fill={color} textAnchor="middle" dominantBaseline="central" className="text-xs font-bold">
             {value}
         </text>
     );
@@ -180,120 +193,7 @@ export const StatsScreen: React.FC = () => {
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
-        <div className="grid md:grid-cols-2 gap-6">
-            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm text-center">
-                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200">Your X01 Record ({x01Wins} - {x01Games - x01Wins})</h3>
-                <div className="h-64 w-full">
-                    {x01PieData.length > 0 ? (
-                        <ResponsiveContainer width="100%" height="100%">
-                            <PieChart>
-                                <Pie data={x01PieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={90} labelLine={false} label={renderCustomizedLabel}>
-                                    <Cell key="cell-wins" fill="#16a34a" />
-                                    <Cell key="cell-losses" fill="#ffc2c2" />
-                                </Pie>
-                                <Tooltip />
-                                <Legend verticalAlign="bottom" height={36}/>
-                            </PieChart>
-                        </ResponsiveContainer>
-                    ) : (
-                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No X01 games played yet</div>
-                    )}
-                </div>
-            </div>
-            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm text-center">
-                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200">Your Cricket Record ({cricketWins} - {cricketGames - cricketWins})</h3>
-                <div className="h-64 w-full">
-                    {cricketPieData.length > 0 ? (
-                        <ResponsiveContainer width="100%" height="100%">
-                            <PieChart>
-                                <Pie data={cricketPieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={90} labelLine={false} label={renderCustomizedLabel}>
-                                    <Cell key="cell-wins" fill="#16a34a" />
-                                    <Cell key="cell-losses" fill="#ffc2c2" />
-                                </Pie>
-                                <Tooltip />
-                                <Legend verticalAlign="bottom" height={36}/>
-                            </PieChart>
-                        </ResponsiveContainer>
-                    ) : (
-                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No Cricket games played yet</div>
-                    )}
-                </div>
-            </div>
-        </div>
-        <div className="grid md:grid-cols-2 gap-6">
-            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200 text-center">X01 Wins Leaderboard</h3>
-                <div className="h-64 w-full">
-                    {x01UserStats.length > 0 && x01UserStats.some(d => d.games > 0) ? (
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={x01UserStats} layout="vertical" margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
-                                <XAxis type="number" domain={[0, 100]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12}} />
-                                <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 12}} width={80} />
-                                <Tooltip
-                                    cursor={{fill: '#f1f5f9'}}
-                                    content={({ active, payload }) => {
-                                        if (!active || !payload?.length) return null;
-                                        const d = payload[0].payload;
-                                        return (
-                                            <div className="bg-white border border-slate-200 rounded-lg shadow-md px-3 py-2 text-sm">
-                                                <p className="font-bold text-slate-800 mb-1">{d.name}</p>
-                                                <p className="text-green-600">Wins: <span className="font-bold">{d.wins}</span></p>
-                                                <p className="text-red-400">Losses: <span className="font-bold">{d.games - d.wins}</span></p>
-                                                <p className="text-slate-500">Win rate: <span className="font-bold">{d.winPercentage.toFixed(1)}%</span></p>
-                                            </div>
-                                        );
-                                    }}
-                                />
-                                <Bar dataKey="winPercentage" name="Win %" fill="#16a34a" radius={[0, 4, 4, 0]}>
-                                {x01UserStats.map((entry, index) => (
-                                    <Cell key={`cell-${index}`} fill={entry.games > 0 ? (index === 0 ? '#16a34a' : '#86efac') : '#e2e8f0'} />
-                                ))}
-                                </Bar>
-                            </BarChart>
-                        </ResponsiveContainer>
-                    ) : (
-                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No X01 matches played yet</div>
-                    )}
-                </div>
-            </div>
-            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200 text-center">Cricket Wins Leaderboard</h3>
-                <div className="h-64 w-full">
-                    {cricketUserStats.length > 0 && cricketUserStats.some(d => d.games > 0) ? (
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={cricketUserStats} layout="vertical" margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
-                                <XAxis type="number" domain={[0, 100]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12}} />
-                                <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 12}} width={80} />
-                                <Tooltip
-                                    cursor={{fill: '#f1f5f9'}}
-                                    content={({ active, payload }) => {
-                                        if (!active || !payload?.length) return null;
-                                        const d = payload[0].payload;
-                                        return (
-                                            <div className="bg-white border border-slate-200 rounded-lg shadow-md px-3 py-2 text-sm">
-                                                <p className="font-bold text-slate-800 mb-1">{d.name}</p>
-                                                <p className="text-green-600">Wins: <span className="font-bold">{d.wins}</span></p>
-                                                <p className="text-red-400">Losses: <span className="font-bold">{d.games - d.wins}</span></p>
-                                                <p className="text-slate-500">Win rate: <span className="font-bold">{d.winPercentage.toFixed(1)}%</span></p>
-                                            </div>
-                                        );
-                                    }}
-                                />
-                                <Bar dataKey="winPercentage" name="Win %" fill="#16a34a" radius={[0, 4, 4, 0]}>
-                                {cricketUserStats.map((entry, index) => (
-                                    <Cell key={`cell-${index}`} fill={entry.games > 0 ? (index === 0 ? '#16a34a' : '#86efac') : '#e2e8f0'} />
-                                ))}
-                                </Bar>
-                            </BarChart>
-                        </ResponsiveContainer>
-                    ) : (
-                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No Cricket matches played yet</div>
-                    )}
-                </div>
-            </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                    <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
             <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200">Your X01 Averages &amp; Records</h3>
             <div className="grid grid-cols-2 gap-3">
                 {/* Paired avg cards — best (amber) + overall (blue) */}
@@ -328,6 +228,130 @@ export const StatsScreen: React.FC = () => {
             </div>
             <p className="text-xs text-slate-400 dark:text-slate-500 italic mt-3">Tracked from matches played after averages feature was enabled.</p>
         </div>
+        <div className="grid md:grid-cols-2 gap-6">
+            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm text-center">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200">Your X01 Record ({x01Wins} - {x01Games - x01Wins})</h3>
+                <div className="h-64 w-full">
+                    {x01PieData.length > 0 ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                            <PieChart>
+                                <Pie data={x01PieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={90} labelLine={false} label={renderCustomizedLabel} strokeWidth={0}>
+                                    <Cell key="cell-wins" fill="transparent" stroke="#16a34a" strokeWidth={3} />
+                                    <Cell key="cell-losses" fill="transparent" stroke="#ef4444" strokeWidth={3} />
+                                </Pie>
+                                <Tooltip contentStyle={{ backgroundColor: chartColors.tooltipBg, borderColor: chartColors.tooltipBorder }} labelStyle={{ color: chartColors.tooltipTitle }} itemStyle={{ color: chartColors.tooltipTitle }} />
+                                <Legend verticalAlign="bottom" height={36}/>
+                            </PieChart>
+                        </ResponsiveContainer>
+                    ) : (
+                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No X01 games played yet</div>
+                    )}
+                </div>
+            </div>
+            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm text-center">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200">Your Cricket Record ({cricketWins} - {cricketGames - cricketWins})</h3>
+                <div className="h-64 w-full">
+                    {cricketPieData.length > 0 ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                            <PieChart>
+                                <Pie data={cricketPieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={90} labelLine={false} label={renderCustomizedLabel} strokeWidth={0}>
+                                    <Cell key="cell-wins" fill="transparent" stroke="#16a34a" strokeWidth={3} />
+                                    <Cell key="cell-losses" fill="transparent" stroke="#ef4444" strokeWidth={3} />
+                                </Pie>
+                                <Tooltip contentStyle={{ backgroundColor: chartColors.tooltipBg, borderColor: chartColors.tooltipBorder }} labelStyle={{ color: chartColors.tooltipTitle }} itemStyle={{ color: chartColors.tooltipTitle }} />
+                                <Legend verticalAlign="bottom" height={36}/>
+                            </PieChart>
+                        </ResponsiveContainer>
+                    ) : (
+                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No Cricket games played yet</div>
+                    )}
+                </div>
+            </div>
+        </div>
+        <div className="grid md:grid-cols-2 gap-6">
+            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200 text-center">X01 Wins Leaderboard</h3>
+                <div className="h-64 w-full">
+                    {x01UserStats.length > 0 && x01UserStats.some(d => d.games > 0) ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={x01UserStats} layout="vertical" margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
+                                <XAxis type="number" domain={[0, 100]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} />
+                                <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} width={80} />
+                                <Tooltip
+                                    cursor={{fill: chartColors.cursor}}
+                                    content={({ active, payload }) => {
+                                        if (!active || !payload?.length) return null;
+                                        const d = payload[0].payload;
+                                        return (
+                                            <div style={{ backgroundColor: chartColors.tooltipBg, borderColor: chartColors.tooltipBorder, color: 'white' }} className="border rounded-lg shadow-md px-3 py-2 text-sm color-white">
+                                                <p className="font-bold mb-1">{d.name}</p>
+                                                <p className="text-green-500">Wins: <span className="font-bold">{d.wins}</span></p>
+                                                <p className="text-red-400">Losses: <span className="font-bold">{d.games - d.wins}</span></p>
+                                                <p style={{ color: chartColors.tooltipMuted }}>Win rate: <span className="font-bold">{d.winPercentage.toFixed(1)}%</span></p>
+                                            </div>
+                                        );
+                                    }}
+                                />
+                                <Bar dataKey="winPercentage" name="Win %" fill="transparent" radius={[0, 4, 4, 0]} strokeWidth={2}>
+                                {x01UserStats.map((entry, index) => (
+                                    <Cell
+                                        key={`cell-${index}`}
+                                        fill="transparent"
+                                        stroke={entry.games === 0 ? chartColors.barDisabled : entry.winPercentage >= 50 ? '#16a34a' : '#ef4444'}
+                                        strokeWidth={2}
+                                    />
+                                ))}
+                                </Bar>
+                            </BarChart>
+                        </ResponsiveContainer>
+                    ) : (
+                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No X01 matches played yet</div>
+                    )}
+                </div>
+            </div>
+            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200 text-center">Cricket Wins Leaderboard</h3>
+                <div className="h-64 w-full">
+                    {cricketUserStats.length > 0 && cricketUserStats.some(d => d.games > 0) ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={cricketUserStats} layout="vertical" margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
+                                <XAxis type="number" domain={[0, 100]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} />
+                                <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} width={80} />
+                                <Tooltip
+                                    cursor={{fill: chartColors.cursor}}
+                                    content={({ active, payload }) => {
+                                        if (!active || !payload?.length) return null;
+                                        const d = payload[0].payload;
+                                        return (
+                                            <div style={{ backgroundColor: chartColors.tooltipBg, borderColor: chartColors.tooltipBorder, color: chartColors.tooltipTitle }} className="border rounded-lg shadow-md px-3 py-2 text-sm">
+                                                <p className="font-bold mb-1">{d.name}</p>
+                                                <p className="text-green-500">Wins: <span className="font-bold">{d.wins}</span></p>
+                                                <p className="text-red-400">Losses: <span className="font-bold">{d.games - d.wins}</span></p>
+                                                <p style={{ color: chartColors.tooltipMuted }}>Win rate: <span className="font-bold">{d.winPercentage.toFixed(1)}%</span></p>
+                                            </div>
+                                        );
+                                    }}
+                                />
+                                <Bar dataKey="winPercentage" name="Win %" fill="transparent" radius={[0, 4, 4, 0]} strokeWidth={2}>
+                                {cricketUserStats.map((entry, index) => (
+                                    <Cell
+                                        key={`cell-${index}`}
+                                        fill="transparent"
+                                        stroke={entry.games === 0 ? chartColors.barDisabled : entry.winPercentage >= 50 ? '#16a34a' : '#ef4444'}
+                                        strokeWidth={2}
+                                    />
+                                ))}
+                                </Bar>
+                            </BarChart>
+                        </ResponsiveContainer>
+                    ) : (
+                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No Cricket matches played yet</div>
+                    )}
+                </div>
+            </div>
+        </div>
+
+
     </div>);
   };
 
