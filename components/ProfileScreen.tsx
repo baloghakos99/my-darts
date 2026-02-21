@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Button } from './Button';
 import { LogOut, Settings } from 'lucide-react';
+import FriendsScreen from './FriendsScreen';
 
 interface ProfileScreenProps {
   setView: (view: 'profile' | 'settings' | 'game') => void;
@@ -85,44 +86,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ setView }) => {
           </form>
         </div>
       </div>
-
-      {userProfile && (
-        <div className="w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-6 space-y-4">
-          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">X01 Averages &amp; Records</h3>
-          <div className="grid grid-cols-2 gap-3">
-            {/* 9-dart avg — best + overall in one card */}
-            {[
-              { label: '9-dart Average', best: userProfile.best9DartAvg, overall: userProfile.overall9DartAvg },
-              { label: '12-dart Average', best: userProfile.best12DartAvg, overall: userProfile.overall12DartAvg },
-            ].map(({ label, best, overall }) => (
-              <div key={label} className="bg-slate-50 dark:bg-slate-800 rounded-lg p-3 space-y-2">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">{label}</div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <div className="text-lg font-bold font-mono text-amber-500">{best != null ? best.toFixed(1) : '—'}</div>
-                    <div className="text-xs text-slate-400 dark:text-slate-500">Best</div>
-                  </div>
-                  <div>
-                    <div className="text-lg font-bold font-mono text-blue-500">{overall != null ? overall.toFixed(1) : '—'}</div>
-                    <div className="text-xs text-slate-400 dark:text-slate-500">Overall</div>
-                  </div>
-                </div>
-              </div>
-            ))}
-            {/* Single-value records */}
-            {[
-              { label: 'Highest Throw', value: userProfile.allTimeHighestThrow },
-              { label: 'Highest Checkout', value: userProfile.allTimeHighestCheckout },
-            ].map(({ label, value }) => (
-              <div key={label} className="bg-slate-50 dark:bg-slate-800 rounded-lg p-3">
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">{label}</div>
-                <div className="text-lg font-bold font-mono text-green-600">{value ?? '—'}</div>
-              </div>
-            ))}
-          </div>
-          <p className="text-xs text-slate-400 dark:text-slate-500 italic">Averages are tracked from matches played after this feature was enabled.</p>
-        </div>
-      )}
+      <FriendsScreen />
     </div>
   );
 };

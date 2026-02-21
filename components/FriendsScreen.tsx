@@ -120,7 +120,7 @@ export const FriendsScreen: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-full max-w-5xl mx-auto p-2 sm:p-4">
+    <div className="flex flex-col h-full max-w-5xl mx-auto mt-5">
       <div className="mb-4 flex items-baseline justify-between">
         <div>
           <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100">Friends</h2>

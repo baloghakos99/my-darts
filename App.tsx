@@ -5,13 +5,12 @@ import { SetupScreen } from './components/SetupScreen';
 import { GameScreen } from './components/GameScreen';
 import { StatsScreen } from './components/StatsScreen';
 import { TournamentScreen } from './components/TournamentScreen';
-import { LayoutGrid, Play, History, Trophy, LogOut, User as UserIcon, Settings } from 'lucide-react';
+import { LayoutGrid, Play, BarChart2, Trophy, LogOut, User as UserIcon, Settings } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import AuthScreen from './components/AuthScreen';
 import UsernamePrompt from './components/UsernamePrompt';
 import ProfileScreen from './components/ProfileScreen';
-import FriendsScreen from './components/FriendsScreen';
 import SettingsScreen from './components/SettingsScreen';
 import { GameScreen2 } from './components/GameScreen2';
 import { GameScreen3 } from './components/GameScreen3';
@@ -52,7 +51,6 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
     if (view === 'tournament') return <TournamentScreen />;
     if (view === 'stats') return <StatsScreen />;
     if (view === 'profile') return <ProfileScreen setView={setView} />;
-    if (view === 'friends') return <FriendsScreen />;
     if (view === 'settings') return <SettingsScreen />;
     return <SetupScreen />;
   };
@@ -99,16 +97,12 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
           onClick={() => setView('stats')}
           className={`flex flex-col items-center gap-1 text-xs font-medium ${view === 'stats' ? 'text-green-600' : 'text-slate-400 dark:text-slate-500'}`}
         >
-          <History size={20} />
+          <BarChart2 size={20} />
           Stats
         </button>
         <button onClick={() => setView('profile')} className="flex flex-col items-center gap-1 text-xs font-medium text-slate-400 dark:text-slate-500"> 
           <UserIcon size={20} />
           Profile
-        </button>
-        <button onClick={() => setView('friends')} className="flex flex-col items-center gap-1 text-xs font-medium text-slate-400 dark:text-slate-500"> 
-          <Trophy size={20} />
-          Friends
         </button>
       </nav>
       
