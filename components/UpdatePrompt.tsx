@@ -6,7 +6,14 @@ export const UpdatePrompt: React.FC = () => {
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    onRegistered(registration) {
+      if (registration) {
+        // Check for updates every 60 minutes
+        setInterval(() => registration.update(), 60 * 60 * 1000);
+      }
+    },
+  });
 
   if (!needRefresh) return null;
 
