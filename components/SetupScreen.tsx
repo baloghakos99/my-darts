@@ -71,7 +71,6 @@ export const SetupScreen: React.FC = () => {
 
   const addFriendToMatch = (friend: any) => {
     setMatchPlayers([...matchPlayers, friend]);
-    setIsFriendsModalOpen(false);
   };
 
   const removePlayerFromMatch = (playerId: string) => {
@@ -249,9 +248,9 @@ export const SetupScreen: React.FC = () => {
         )}
 
         <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setIsFriendsModalOpen(true)} disabled={availableFriends.length === 0} className="flex-1">
+            <Button variant="outline" onClick={() => setIsFriendsModalOpen(true)} disabled={friendProfiles.length === 0} className="flex-1">
                 <UserPlus size={16} className="mr-2" />
-                 Add friend to lobby
+                 Add friends to lobby
             </Button>
             {userProfile && !matchPlayers.some(p => p.id === userProfile.id) && (
                 <Button variant="outline" onClick={addCurrentUserToMatch} className="flex-1">
@@ -270,7 +269,7 @@ export const SetupScreen: React.FC = () => {
           <DragDropContext onDragEnd={onDragEnd}>
             <Droppable droppableId="players">
               {(provided) => (
-                <div {...provided.droppableProps} ref={provided.innerRef} className="max-h-60 overflow-y-auto p-2 space-y-2">
+                <div {...provided.droppableProps} ref={provided.innerRef} className="p-2 space-y-2">
                   {matchPlayers.length === 0 && (
                       <p className="text-center text-slate-400 dark:text-slate-500 py-4 text-sm">Add players to begin.</p>
                   )}
@@ -317,27 +316,41 @@ export const SetupScreen: React.FC = () => {
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4 animate-in fade-in" onClick={() => setIsFriendsModalOpen(false)}>
           <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-sm" onClick={e => e.stopPropagation()}>
             <div className="flex justify-between items-center p-4 border-b border-slate-100 dark:border-slate-700">
-                <h3 className="font-bold text-slate-800 dark:text-slate-100">Add a Friend</h3>
+                <h3 className="font-bold text-slate-800 dark:text-slate-100">Add Friends</h3>
                 <button onClick={() => setIsFriendsModalOpen(false)} className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400">
                     <X size={18} />
                 </button>
             </div>
             <div className="p-2 max-h-80 overflow-y-auto">
-                {availableFriends.length === 0 && (
-                    <p className="text-center text-slate-400 dark:text-slate-500 py-8 text-sm">All your friends are already in the match!</p>
+                {friendProfiles.length === 0 && (
+                    <p className="text-center text-slate-400 dark:text-slate-500 py-8 text-sm">No friends to add.</p>
                 )}
-                {availableFriends.map(friend => (
-                    <div 
-                        key={friend.id}
-                        onClick={() => addFriendToMatch(friend)}
-                        className="flex items-center gap-3 p-3 rounded-lg cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
-                    >
-                        <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200">
-                            {(friend.username || friend.email).substring(0, 2).toUpperCase()}
+                {friendProfiles.map(friend => {
+                    const alreadyAdded = matchPlayers.some(p => p.id === friend.id);
+                    return (
+                        <div
+                            key={friend.id}
+                            onClick={() => !alreadyAdded && addFriendToMatch(friend)}
+                            className={`flex items-center gap-3 p-3 rounded-lg transition-colors ${alreadyAdded ? 'opacity-50 cursor-default' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800'} text-slate-700 dark:text-slate-200`}
+                        >
+                            <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 shrink-0">
+                                {(friend.username || friend.email).substring(0, 2).toUpperCase()}
+                            </div>
+                            <span className="font-medium flex-1">{friend.username || friend.email}</span>
+                            {alreadyAdded && (
+                                <span className="text-xs font-semibold text-green-600 dark:text-green-400">Added ✓</span>
+                            )}
                         </div>
-                        <span className="font-medium">{friend.username || friend.email}</span>
-                    </div>
-                ))}
+                    );
+                })}
+            </div>
+            <div className="p-3 border-t border-slate-100 dark:border-slate-700">
+                <button
+                    onClick={() => setIsFriendsModalOpen(false)}
+                    className="w-full py-2.5 rounded-lg bg-green-600 hover:bg-green-500 text-white text-sm font-bold transition-colors"
+                >
+                    Done
+                </button>
             </div>
           </div>
         </div>
