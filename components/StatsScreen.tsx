@@ -639,6 +639,9 @@ export const StatsScreen: React.FC = () => {
                             {recentTournaments.map(t => {
                                 const isExpanded = expandedTournamentId === t.id;
                                 const date = new Date(t.dateFinished ?? t.dateCreated).toLocaleDateString();
+                                const userPlacementIndex = t.standings ? t.standings.findIndex((s: any) => s.playerId === userProfile?.id) : -1;
+                                const placementLabel = userPlacementIndex === 0 ? '🥇' : userPlacementIndex === 1 ? '🥈' : userPlacementIndex === 2 ? '🥉' : userPlacementIndex >= 0 ? `#${userPlacementIndex + 1}` : null;
+                                const placementColor = userPlacementIndex === 0 ? 'text-yellow-500' : userPlacementIndex === 1 ? 'text-slate-400' : userPlacementIndex === 2 ? 'text-orange-500' : 'text-slate-500 dark:text-slate-400';
                                 return (
                                     <div key={t.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
                                         <button
@@ -652,7 +655,12 @@ export const StatsScreen: React.FC = () => {
                                                     <p className="text-xs text-slate-400 dark:text-slate-500">{date}</p>
                                                 </div>
                                             </div>
-                                            {isExpanded ? <ChevronUp size={16} className="text-slate-400 shrink-0" /> : <ChevronDown size={16} className="text-slate-400 shrink-0" />}
+                                            <div className="flex items-center gap-3">
+                                                {placementLabel && (
+                                                    <span className={`text-sm font-bold ${placementColor}`}>{placementLabel}</span>
+                                                )}
+                                                {isExpanded ? <ChevronUp size={16} className="text-slate-400 shrink-0" /> : <ChevronDown size={16} className="text-slate-400 shrink-0" />}
+                                            </div>
                                         </button>
 
                                         {isExpanded && (
