@@ -4,7 +4,7 @@ import { useGame } from '../context/GameContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
-import { Trophy, Swords, History as HistoryIcon, User, Medal } from 'lucide-react';
+import { Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { GameMode } from '../types';
@@ -27,6 +27,7 @@ export const StatsScreen: React.FC = () => {
   };
   const [activeTab, setActiveTab] = useState<StatsTab>('overview');
   const [friendProfiles, setFriendProfiles] = useState<any[]>([]);
+  const [expandedTournamentId, setExpandedTournamentId] = useState<string | null>(null);
 
   // Head to Head State
   const [h2hPlayer1, setH2hPlayer1] = useState<string>('');
@@ -427,16 +428,14 @@ export const StatsScreen: React.FC = () => {
                   <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
                       <div className="flex items-center justify-between p-6 bg-gradient-to-br from-slate-800 to-slate-900 text-white">
                           <div className="text-center w-1/3">
-                              <div className="text-2xl font-bold">{(p1?.username || '').substring(0,2).toUpperCase()}</div>
-                              <div className="text-sm opacity-70">{p1?.username}</div>
+                              <div className="text-2xl font-bold">{p1?.username}</div>
                           </div>
                           <div className="text-center w-1/3">
                               <div className="text-xl font-black italic text-yellow-500">VS</div>
                               <div className="text-xs mt-1 opacity-50">{commonMatches.length} Matches</div>
                           </div>
                           <div className="text-center w-1/3">
-                              <div className="text-2xl font-bold">{(p2?.username || '').substring(0,2).toUpperCase()}</div>
-                              <div className="text-sm opacity-70">{p2?.username}</div>
+                              <div className="text-2xl font-bold">{p2?.username}</div>
                           </div>
                       </div>
                       
@@ -584,6 +583,19 @@ export const StatsScreen: React.FC = () => {
   };
 
   const renderTournaments = () => {
+    const recentTournaments = [...tournamentHistory]
+        .filter(t => t.status === 'finished' && userProfile && t.playerIds.includes(userProfile.id))
+        .sort((a, b) => new Date(b.dateFinished ?? b.dateCreated).getTime() - new Date(a.dateFinished ?? a.dateCreated).getTime())
+        .slice(0, 5);
+
+    const medalColors = ['text-yellow-500', 'text-slate-400', 'text-orange-500'];
+    const medalLabels = ['🥇', '🥈', '🥉'];
+
+    const getParticipantName = (t: any, playerId: string) => {
+        const snap = t.participants?.find((p: any) => p.id === playerId);
+        return snap?.name ?? getPlayerName(playerId);
+    };
+
     return (
         <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4">
             {tournamentStats.length === 0 || !tournamentStats.some(s => s.tournamentsPlayed > 0) ? (
@@ -592,33 +604,79 @@ export const StatsScreen: React.FC = () => {
                     <p>No tournament history found.</p>
                 </div>
             ) : (
-                <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-x-auto">
-                    <table className="w-full text-sm min-w-[500px]">
-                        <thead>
-                            <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-                                <th className="sticky left-0 bg-slate-50 dark:bg-slate-800 p-3 text-left w-1/3">Player</th>
-                                <th className="p-3 text-center">Tournaments</th>
-                                <th className="p-3 text-center text-yellow-500">1st</th>
-                                <th className="p-3 text-center text-slate-500">2nd</th>
-                                <th className="p-3 text-center text-orange-500">3rd</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {tournamentStats.map((stat, idx) => (
-                                <tr 
-                                    key={stat.id} 
-                                    className={`border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : ''}`}
-                                >
-                                    <td className={`sticky left-0 p-3 font-medium text-slate-800 dark:text-slate-200 ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : 'bg-white dark:bg-slate-900'}`}>{stat.name}</td>
-                                    <td className="p-3 text-center font-mono text-slate-500 dark:text-slate-400">{stat.tournamentsPlayed}</td>
-                                    <td className="p-3 text-center font-bold text-lg font-mono text-yellow-500">{stat.podiums.first}</td>
-                                    <td className="p-3 text-center font-bold text-lg font-mono text-slate-500 dark:text-slate-400">{stat.podiums.second}</td>
-                                    <td className="p-3 text-center font-bold text-lg font-mono text-orange-500">{stat.podiums.third}</td>
+                <>
+                    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-x-auto">
+                        <table className="w-full text-sm min-w-[500px]">
+                            <thead>
+                                <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                    <th className="sticky left-0 bg-slate-50 dark:bg-slate-800 p-3 text-left w-1/3">Player</th>
+                                    <th className="p-3 text-center">Tournaments</th>
+                                    <th className="p-3 text-center text-yellow-500">1st</th>
+                                    <th className="p-3 text-center text-slate-500">2nd</th>
+                                    <th className="p-3 text-center text-orange-500">3rd</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                            </thead>
+                            <tbody>
+                                {tournamentStats.map((stat) => (
+                                    <tr
+                                        key={stat.id}
+                                        className={`border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : ''}`}
+                                    >
+                                        <td className={`sticky left-0 p-3 font-medium text-slate-800 dark:text-slate-200 ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : 'bg-white dark:bg-slate-900'}`}>{stat.name}</td>
+                                        <td className="p-3 text-center font-mono text-slate-500 dark:text-slate-400">{stat.tournamentsPlayed}</td>
+                                        <td className="p-3 text-center font-bold text-lg font-mono text-yellow-500">{stat.podiums.first}</td>
+                                        <td className="p-3 text-center font-bold text-lg font-mono text-slate-500 dark:text-slate-400">{stat.podiums.second}</td>
+                                        <td className="p-3 text-center font-bold text-lg font-mono text-orange-500">{stat.podiums.third}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {recentTournaments.length > 0 && (
+                        <div className="space-y-2">
+                            <h3 className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide px-1">Recent Tournaments</h3>
+                            {recentTournaments.map(t => {
+                                const isExpanded = expandedTournamentId === t.id;
+                                const date = new Date(t.dateFinished ?? t.dateCreated).toLocaleDateString();
+                                return (
+                                    <div key={t.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
+                                        <button
+                                            onClick={() => setExpandedTournamentId(isExpanded ? null : t.id)}
+                                            className="w-full flex items-center justify-between px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                                        >
+                                            <div className="flex items-center gap-3">
+                                                <Trophy size={16} className="text-yellow-500 shrink-0" />
+                                                <div className="text-left">
+                                                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{t.mode} · {t.playerIds.length} players</p>
+                                                    <p className="text-xs text-slate-400 dark:text-slate-500">{date}</p>
+                                                </div>
+                                            </div>
+                                            {isExpanded ? <ChevronUp size={16} className="text-slate-400 shrink-0" /> : <ChevronDown size={16} className="text-slate-400 shrink-0" />}
+                                        </button>
+
+                                        {isExpanded && (
+                                            <div className="border-t border-slate-100 dark:border-slate-800 px-4 py-3 space-y-2">
+                                                {t.standings && t.standings.length > 0 ? (
+                                                    t.standings.map((s: any, i: number) => (
+                                                        <div key={s.playerId} className="flex items-center gap-3">
+                                                            <span className="w-6 text-center text-base">{medalLabels[i] ?? `#${i + 1}`}</span>
+                                                            <span className={`font-medium text-sm ${i < 3 ? medalColors[i] : 'text-slate-500 dark:text-slate.200'}`}>
+                                                                {getParticipantName(t, s.playerId)}
+                                                            </span>
+                                                        </div>
+                                                    ))
+                                                ) : (
+                                                    <p className="text-xs text-slate-400 italic">No standings recorded.</p>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </>
             )}
         </div>
     );
