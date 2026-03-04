@@ -102,6 +102,10 @@ export const GameScreen3: React.FC = () => {
   const isBust = activeMatch.mode !== GameMode.CRICKET && checkX01Bust(turnStartScore, activeMatch.currentTurnHits, activeMatch.checkoutMode);
   
   const isInputDisabled = turnLimitReached || isBust;
+  const showTurnFeedback =
+    activeMatch.currentTurnHits.length > 0 ||
+    isBust ||
+    (turnLimitReached && !isBust && !activeMatch.isFinished);
 
   // Allow physical keyboard input for per-turn mode
   useEffect(() => {
@@ -189,69 +193,77 @@ export const GameScreen3: React.FC = () => {
       <CheckoutSuggestion activeMatch={activeMatch} />
       
       {/* Current Turn Feedback */}
-      <div className="flex flex-col items-center justify-center mb-4 min-h-[3rem]">
-        <div className="flex gap-2 mb-1 min-h-[28px]">
-            {activeMatch.currentTurnHits.map((h, i) => (
-                <div key={i} className="px-3 py-1 bg-slate-800 text-white text-sm font-bold rounded shadow-sm animate-in fade-in slide-in-from-bottom-2">
-                    {h.value}
-                </div>
-            ))}
+      {showTurnFeedback && (
+        <div className="flex flex-col items-center justify-center mb-2">
+          <div className="flex gap-2 mb-1">
+              {activeMatch.currentTurnHits.map((h, i) => (
+                  <div key={i} className="px-3 py-1 bg-slate-800 text-white text-sm font-bold rounded shadow-sm animate-in fade-in slide-in-from-bottom-2">
+                      {h.value}
+                  </div>
+              ))}
+          </div>
+          {isBust && (
+               <div className="flex items-center gap-2 text-red-600 font-bold text-sm animate-bounce">
+                   <Ban size={16} /> BUST
+               </div>
+          )}
+          {turnLimitReached && !isBust && !activeMatch.isFinished && (
+               <div className="text-green-600 font-bold text-xs uppercase tracking-wider animate-pulse">
+                   Turn Complete
+               </div>
+          )}
         </div>
-        {isBust && (
-             <div className="flex items-center gap-2 text-red-600 font-bold text-sm animate-bounce">
-                 <Ban size={16} /> BUST
-             </div>
-        )}
-        {turnLimitReached && !isBust && !activeMatch.isFinished && (
-             <div className="text-green-600 font-bold text-xs uppercase tracking-wider animate-pulse">
-                 Turn Complete
-             </div>
-        )}
-      </div>
+      )}
 
       {/* Input Area */}
-      <div className="flex-1 flex flex-col items-center justify-center gap-4">
-        <div className="w-full max-w-xs mx-auto">
-            <div className="bg-slate-100 dark:bg-slate-900 rounded-lg p-4 text-center mb-4">
-                <span className="text-5xl font-mono font-bold text-slate-800 dark:text-slate-100 tracking-tight">{inputValue || '0'}</span>
-                <p className="text-xs text-slate-400 dark:text-slate-500 uppercase font-bold tracking-wider">Enter Score</p>
-            </div>
+      {!isInputDisabled && (
+        <div className="flex-1 flex flex-col items-center justify-center gap-2">
+          <div className="w-full max-w-xs mx-auto">
+              <div className="bg-slate-100 dark:bg-slate-900 rounded-lg px-3 py-2 text-center mb-2">
+                  <span className="text-3xl sm:text-4xl font-mono font-bold text-slate-800 dark:text-slate-100 tracking-tight">
+                    {inputValue || '0'}
+                  </span>
+                  <p className="text-[0.65rem] sm:text-xs text-slate-400 dark:text-slate-500 uppercase font-bold tracking-wider">
+                    Enter Score
+                  </p>
+              </div>
 
-            <div className="grid grid-cols-3 gap-2">
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
-                    <button
-                      key={num}
-                      onClick={() => handleNumberPress(num)}
-                      disabled={isInputDisabled}
-                      className="h-16 bg-white dark:bg-slate-800 rounded-lg text-2xl font-bold text-slate-700 dark:text-slate-100 shadow-sm border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                        {num}
-                    </button>
-                ))}
-                <button
-                  onClick={handleBackspace}
-                  disabled={isInputDisabled}
-                  className="h-16 bg-white dark:bg-slate-800 rounded-lg text-2xl font-bold text-slate-700 dark:text-slate-100 shadow-sm border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                    <Delete size={24} />
-                </button>
-                <button
-                  onClick={() => handleNumberPress(0)}
-                  disabled={isInputDisabled}
-                  className="h-16 bg-white dark:bg-slate-800 rounded-lg text-2xl font-bold text-slate-700 dark:text-slate-100 shadow-sm border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                >
+              <div className="grid grid-cols-3 gap-1.5">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
+                      <button
+                        key={num}
+                        onClick={() => handleNumberPress(num)}
+                        disabled={isInputDisabled}
+                        className="h-12 sm:h-14 bg-white dark:bg-slate-800 rounded-lg text-xl font-bold text-slate-700 dark:text-slate-100 shadow-sm border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                          {num}
+                      </button>
+                  ))}
+                  <button
+                    onClick={handleBackspace}
+                    disabled={isInputDisabled}
+                    className="h-12 sm:h-14 bg-white dark:bg-slate-800 rounded-lg text-xl font-bold text-slate-700 dark:text-slate-100 shadow-sm border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                      <Delete size={24} />
+                  </button>
+                  <button
+                    onClick={() => handleNumberPress(0)}
+                    disabled={isInputDisabled}
+                    className="h-12 sm:h-14 bg-white dark:bg-slate-800 rounded-lg text-xl font-bold text-slate-700 dark:text-slate-100 shadow-sm border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
                     0
-                </button>
-                <button
-                  onClick={handleEnter}
-                  disabled={isInputDisabled}
-                  className="h-16 bg-green-600 text-white rounded-lg text-lg font-bold shadow-md hover:bg-green-700 active:scale-95 transition-all flex items-center justify-center disabled:bg-green-600/40 disabled:cursor-not-allowed"
-                >
-                    Enter
-                </button>
-            </div>
+                  </button>
+                  <button
+                    onClick={handleEnter}
+                    disabled={isInputDisabled}
+                    className="h-12 sm:h-14 bg-green-600 text-white rounded-lg text-base font-bold shadow-md hover:bg-green-700 active:scale-95 transition-all flex items-center justify-center disabled:bg-green-600/40 disabled:cursor-not-allowed"
+                  >
+                      Enter
+                  </button>
+              </div>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Action Bar */}
       <div className="sticky bottom-0 bg-white/90 dark:bg-slate-950/90 backdrop-blur-sm border-t border-slate-200 dark:border-slate-800 p-4 -mx-4 sm:mx-0 mt-4 flex gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
