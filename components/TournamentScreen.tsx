@@ -189,40 +189,42 @@ export const TournamentScreen: React.FC = () => {
 
       {/* Standings Table */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
-        <div className="bg-slate-50 dark:bg-slate-800 p-3 border-b border-slate-100 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 text-sm uppercase">
+        <div className="bg-slate-50 dark:bg-slate-800 p-3 border-b border-slate-100 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 text-sm uppercase sticky top-0 z-20">
             Standings
         </div>
-        <table className="w-full text-sm">
-            <thead>
-                <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-50 dark:border-slate-800">
-                    <th className="p-3 text-left">Rank</th>
-                    <th className="p-3 text-left">Player</th>
-                    <th className="p-3 text-center">Played</th>
-                    <th className="p-3 text-center text-green-600">Wins</th>
-                    <th className="p-3 text-center hidden sm:table-cell">9-dart avg</th>
-                    <th className="p-3 text-center hidden sm:table-cell">12-dart avg</th>
-                </tr>
-            </thead>
-            <tbody>
-                {stats.map((stat, idx) => (
-                    <tr key={stat.playerId} className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                        <td className="p-3 font-mono text-slate-400 dark:text-slate-500 w-12">#{idx + 1}</td>
-                        <td className="p-3 font-medium flex items-center gap-2 text-slate-900 dark:text-slate-100">
-                           {idx === 0 && stat.wins > 0 && <Crown size={14} className="text-yellow-500" />} 
-                           {stat.name} 
-                        </td>
-                        <td className="p-3 text-center text-slate-500 dark:text-slate-400">{stat.matchesPlayed}</td>
-                        <td className="p-3 text-center font-bold text-green-700 dark:text-green-400 text-lg">{stat.wins}</td>
-                        <td className="p-3 text-center hidden sm:table-cell font-mono text-xs text-slate-600 dark:text-slate-300">
-                          {stat.tournamentAvg9 != null ? stat.tournamentAvg9.toFixed(1) : '—'}
-                        </td>
-                        <td className="p-3 text-center hidden sm:table-cell font-mono text-xs text-slate-600 dark:text-slate-300">
-                          {stat.tournamentAvg12 != null ? stat.tournamentAvg12.toFixed(1) : '—'}
-                        </td>
-                    </tr>
-                ))}
-            </tbody>
-        </table>
+        <div className="overflow-x-auto max-h-80 sm:max-h-none">
+          <table className="w-full min-w-[520px] text-sm">
+              <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0 z-10">
+                  <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-50 dark:border-slate-800">
+                      <th className="p-3 text-left">Rank</th>
+                      <th className="p-3 text-left">Player</th>
+                      <th className="p-3 text-center">Played</th>
+                      <th className="p-3 text-center text-green-600">Wins</th>
+                      <th className="p-3 text-center">9-dart avg</th>
+                      <th className="p-3 text-center">12-dart avg</th>
+                  </tr>
+              </thead>
+              <tbody>
+                  {stats.map((stat, idx) => (
+                      <tr key={stat.playerId} className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                          <td className="p-3 font-mono text-slate-400 dark:text-slate-500 w-12">#{idx + 1}</td>
+                          <td className="p-3 font-medium flex items-center gap-2 text-slate-900 dark:text-slate-100">
+                             {idx === 0 && stat.wins > 0 && <Crown size={14} className="text-yellow-500" />} 
+                             {stat.name} 
+                          </td>
+                          <td className="p-3 text-center text-slate-500 dark:text-slate-400">{stat.matchesPlayed}</td>
+                          <td className="p-3 text-center font-bold text-green-700 dark:text-green-400 text-lg">{stat.wins}</td>
+                          <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
+                            {stat.tournamentAvg9 != null ? stat.tournamentAvg9.toFixed(1) : '—'}
+                          </td>
+                          <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
+                            {stat.tournamentAvg12 != null ? stat.tournamentAvg12.toFixed(1) : '—'}
+                          </td>
+                      </tr>
+                  ))}
+              </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Upcoming Games */}

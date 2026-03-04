@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useGame } from '../context/GameContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList, LineChart, Line, CartesianGrid } from 'recharts';
 import { Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -770,10 +770,37 @@ export const StatsScreen: React.FC = () => {
   };
 
   const renderTournaments = () => {
-    const recentTournaments = [...tournamentHistory]
-        .filter(t => t.status === 'finished' && userProfile && t.playerIds.includes(userProfile.id))
-        .sort((a, b) => new Date(b.dateFinished ?? b.dateCreated).getTime() - new Date(a.dateFinished ?? a.dateCreated).getTime())
-        .slice(0, 5);
+    const userFinishedTournaments = [...tournamentHistory]
+      .filter(
+        (t) =>
+          t.status === 'finished' &&
+          userProfile &&
+          t.playerIds.includes(userProfile.id)
+      )
+      .sort(
+        (a, b) =>
+          new Date(a.dateFinished ?? a.dateCreated).getTime() -
+          new Date(b.dateFinished ?? b.dateCreated).getTime()
+      );
+
+    const recentTournaments = [...userFinishedTournaments].reverse().slice(0, 5);
+
+    const placementSeries = userFinishedTournaments
+      .map((t, index) => {
+        const placementIndex = t.standings
+          ? t.standings.findIndex((s: any) => s.playerId === userProfile?.id)
+          : -1;
+        if (placementIndex < 0) return null;
+        const label = new Date(
+          t.dateFinished ?? t.dateCreated
+        ).toLocaleDateString();
+        return {
+          seq: index + 1,
+          label,
+          placement: placementIndex + 1,
+        };
+      })
+      .filter(Boolean) as { seq: number; label: string; placement: number }[];
 
     const medalColors = ['text-yellow-500', 'text-slate-400', 'text-orange-500'];
     const medalLabels = ['🥇', '🥈', '🥉'];
@@ -819,6 +846,72 @@ export const StatsScreen: React.FC = () => {
                             </tbody>
                         </table>
                     </div>
+
+                    {placementSeries.length > 0 && (
+                      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-4">
+                        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-3 text-center">
+                          Your Tournament Placements Over Time
+                        </h3>
+                        <div className="h-56 w-full">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <LineChart
+                              data={placementSeries}
+                              margin={{ top: 10, right: 16, left: 0, bottom: 24 }}
+                            >
+                              <CartesianGrid
+                                strokeDasharray="3 3"
+                                stroke={isDarkMode ? '#1f2937' : '#e5e7eb'}
+                                vertical={false}
+                              />
+                              <XAxis
+                                dataKey="label"
+                                tick={{ fontSize: 10, fill: chartColors.tick }}
+                                interval={Math.max(
+                                  0,
+                                  Math.floor(placementSeries.length / 6) - 1
+                                )}
+                                angle={-25}
+                                textAnchor="end"
+                                height={40}
+                              />
+                              <YAxis
+                                type="number"
+                                domain={['dataMin', 'dataMax']}
+                                reversed
+                                allowDecimals={false}
+                                tickFormatter={(v) => `#${v}`}
+                                tick={{
+                                  fontSize: 10,
+                                  fill: chartColors.tick,
+                                }}
+                              />
+                              <Tooltip
+                                cursor={{ stroke: chartColors.cursor }}
+                                contentStyle={{
+                                  backgroundColor: chartColors.tooltipBg,
+                                  borderColor: chartColors.tooltipBorder,
+                                }}
+                                labelStyle={{
+                                  color: chartColors.tooltipTitle,
+                                }}
+                                formatter={(value: any) => [
+                                  `#${value}`,
+                                  'Placement',
+                                ]}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="placement"
+                                stroke="#22c55e"
+                                strokeWidth={2}
+                                dot={{ r: 3, strokeWidth: 1, stroke: '#16a34a' }}
+                                activeDot={{ r: 5 }}
+                              />
+                            </LineChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </div>
+                    )}
 
                     {recentTournaments.length > 0 && (
                         <div className="space-y-2">
