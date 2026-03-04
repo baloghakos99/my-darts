@@ -81,81 +81,81 @@ export const TournamentScreen: React.FC = () => {
   );
 
   // Calculate Standings + per-tournament X01 averages
-  const stats = activeTournament.playerIds
-    .map(pid => {
-      const wins = activeTournament.matches.filter(m => m.winnerId === pid).length;
-      const matchesPlayed = activeTournament.matches.filter(
-        m =>
-          (m.player1Id === pid || m.player2Id === pid) &&
-          m.status === 'finished'
-      ).length;
+  const statsUnsorted = activeTournament.playerIds.map(pid => {
+    const wins = activeTournament.matches.filter(m => m.winnerId === pid).length;
+    const matchesPlayed = activeTournament.matches.filter(
+      m =>
+        (m.player1Id === pid || m.player2Id === pid) &&
+        m.status === 'finished'
+    ).length;
 
-      // Per-tournament averages from completed X01 matches
-      const summariesForPlayer = tournamentMatchSummaries.filter(s =>
-        s.playerIds.includes(pid)
-      );
+    const summariesForPlayer = tournamentMatchSummaries.filter(s =>
+      s.playerIds.includes(pid)
+    );
 
-      let sum9 = 0;
-      let count9 = 0;
-      let sum12 = 0;
-      let count12 = 0;
+    let sum9 = 0;
+    let count9 = 0;
+    let sum12 = 0;
+    let count12 = 0;
 
-      summariesForPlayer.forEach((summary) => {
-        const { avg9, avg12 } = computeX01TurnAveragesForSummary(summary, pid);
-        if (avg9 != null) {
-          sum9 += avg9;
-          count9 += 1;
-        }
-        if (avg12 != null) {
-          sum12 += avg12;
-          count12 += 1;
-        }
-      });
-
-      const tournamentAvg9 = count9 > 0 ? sum9 / count9 : null;
-      const tournamentAvg12 = count12 > 0 ? sum12 / count12 : null;
-
-      return {
-        playerId: pid,
-        name: getPlayerName(pid),
-        wins,
-        matchesPlayed,
-        tournamentAvg9,
-        tournamentAvg12,
-      };
-    })
-    .sort((a, b) => {
-      // 1) More points (wins) first
-      if (b.wins !== a.wins) return b.wins - a.wins;
-
-      // 2) If tied on points, fewer games played takes the lead
-      if (a.matchesPlayed !== b.matchesPlayed) {
-        return a.matchesPlayed - b.matchesPlayed;
+    summariesForPlayer.forEach((summary) => {
+      const { avg9, avg12 } = computeX01TurnAveragesForSummary(summary, pid);
+      if (avg9 != null) {
+        sum9 += avg9;
+        count9 += 1;
       }
-
-      // 3) If still tied, use head‑to‑head result
-      const headToHeadMatches = activeTournament.matches.filter(
-        m =>
-          m.status === 'finished' &&
-          ((m.player1Id === a.playerId && m.player2Id === b.playerId) ||
-            (m.player1Id === b.playerId && m.player2Id === a.playerId))
-      );
-
-      const aHeadWins = headToHeadMatches.filter(
-        m => m.winnerId === a.playerId
-      ).length;
-      const bHeadWins = headToHeadMatches.filter(
-        m => m.winnerId === b.playerId
-      ).length;
-
-      if (aHeadWins !== bHeadWins) {
-        // player with more head‑to‑head wins goes ahead
-        return bHeadWins - aHeadWins;
+      if (avg12 != null) {
+        sum12 += avg12;
+        count12 += 1;
       }
-
-      // Otherwise leave them in existing order
-      return 0;
     });
+
+    const tournamentAvg9 = count9 > 0 ? sum9 / count9 : null;
+    const tournamentAvg12 = count12 > 0 ? sum12 / count12 : null;
+
+    return {
+      playerId: pid,
+      name: getPlayerName(pid),
+      wins,
+      matchesPlayed,
+      tournamentAvg9,
+      tournamentAvg12,
+    };
+  });
+
+  const topWins = statsUnsorted.length > 0 ? Math.max(...statsUnsorted.map(s => s.wins)) : 0;
+
+  const stats = [...statsUnsorted].sort((a, b) => {
+    // 1) More points (wins) first
+    if (b.wins !== a.wins) return b.wins - a.wins;
+
+    // 2) If tied on points
+    if (a.wins === topWins) {
+      // Tie for first place: use games played only; tiebreaker playoff will be offered
+      return a.matchesPlayed - b.matchesPlayed;
+    }
+
+    // Tie for 2nd/3rd (or lower): use head-to-head, then games played
+    const headToHeadMatches = activeTournament.matches.filter(
+      m =>
+        m.status === 'finished' &&
+        ((m.player1Id === a.playerId && m.player2Id === b.playerId) ||
+          (m.player1Id === b.playerId && m.player2Id === a.playerId))
+    );
+
+    const aHeadWins = headToHeadMatches.filter(m => m.winnerId === a.playerId).length;
+    const bHeadWins = headToHeadMatches.filter(m => m.winnerId === b.playerId).length;
+
+    if (aHeadWins !== bHeadWins) {
+      return bHeadWins - aHeadWins;
+    }
+
+    if (a.matchesPlayed !== b.matchesPlayed) {
+      return a.matchesPlayed - b.matchesPlayed;
+    }
+
+    return 0;
+  });
 
   const upcomingMatches = activeTournament.matches.filter(m => m.status !== 'finished');
   const finishedMatches = activeTournament.matches.filter(m => m.status === 'finished');
