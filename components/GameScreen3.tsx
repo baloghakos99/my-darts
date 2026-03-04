@@ -8,6 +8,7 @@ import { useGame } from '../context/GameContext';
 import { MatchFinishedScreen } from './MatchFinishedScreen';
 import { GameHeader } from './GameHeader';
 import { useAuth } from '../context/AuthContext';
+import { CheckoutSuggestion } from './CheckoutSuggestion';
 
 type GameViewMode = 'all-in-one' | 'tabs' | 'per-turn';
 
@@ -185,6 +186,7 @@ export const GameScreen3: React.FC = () => {
 
       {/* Scoreboard */}
       <ScoreboardX01 players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} playerAverages={playerAverages} />
+      <CheckoutSuggestion activeMatch={activeMatch} />
       
       {/* Current Turn Feedback */}
       <div className="flex flex-col items-center justify-center mb-4 min-h-[3rem]">

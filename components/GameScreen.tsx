@@ -7,6 +7,7 @@ import { checkX01Bust } from '../utils/scoring';
 import { useGame } from '../context/GameContext';
 import { MatchFinishedScreen } from './MatchFinishedScreen';
 import { GameHeader } from './GameHeader';
+import { CheckoutSuggestion } from './CheckoutSuggestion';
 
 export const GameScreen: React.FC = () => {
   const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder } = useGame();
@@ -110,6 +111,7 @@ export const GameScreen: React.FC = () => {
 
       {/* Scoreboard */}
       <ScoreboardX01 players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} playerAverages={playerAverages} />
+      <CheckoutSuggestion activeMatch={activeMatch} />
       
       {/* Current Turn Feedback */}
       <div className="flex flex-col items-center justify-center mb-4 min-h-[3rem]">
