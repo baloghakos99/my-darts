@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useGame } from '../context/GameContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList } from 'recharts';
 import { Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -136,6 +136,14 @@ export const StatsScreen: React.FC = () => {
     );
   };
 
+  const getWinPctDomainMax = (stats: { winPercentage: number }[]) => {
+    if (!stats.length) return 100;
+    const maxPct = Math.max(...stats.map(s => s.winPercentage));
+    if (maxPct <= 0) return 100;
+    const roundedUp = Math.ceil(maxPct / 10) * 10; // e.g. 66 -> 70
+    return Math.min(100, roundedUp);
+  };
+
 
   const renderTabs = () => (
     <div className="flex gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg mb-6">
@@ -174,6 +182,18 @@ export const StatsScreen: React.FC = () => {
     const currentUser = userProfile;
     if (!currentUser) return null;
 
+    const averagesData = allUsers
+      .map(user => ({
+        name: user.username || user.email,
+        overall12: typeof user.overall12DartAvg === 'number' ? user.overall12DartAvg : undefined,
+      }))
+      .filter(d => d.overall12 != null)
+      .sort((a, b) => {
+        const aVal = a.overall12 ?? 0;
+        const bVal = b.overall12 ?? 0;
+        return bVal - aVal;
+      });
+
     // X01 Stats
     const x01Matches = matchHistory.filter(m => m.playerIds.includes(currentUser.id) && m.mode !== GameMode.CRICKET);
     const x01Wins = x01Matches.filter(m => m.winnerId === currentUser.id).length;
@@ -206,11 +226,11 @@ export const StatsScreen: React.FC = () => {
                         <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">{label}</div>
                         <div className="grid grid-cols-2 gap-3">
                             <div>
-                                <div className="text-2xl font-bold font-mono text-amber-500">{best != null ? best.toFixed(1) : '—'}</div>
+                                <div className="text-xl md:text-2xl font-bold font-mono text-amber-500">{best != null ? best.toFixed(1) : '—'}</div>
                                 <div className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Best</div>
                             </div>
                             <div>
-                                <div className="text-2xl font-bold font-mono text-blue-500">{overall != null ? overall.toFixed(1) : '—'}</div>
+                                <div className="text-xl md:text-2xl font-bold font-mono text-blue-500">{overall != null ? overall.toFixed(1) : '—'}</div>
                                 <div className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Overall</div>
                             </div>
                         </div>
@@ -222,12 +242,11 @@ export const StatsScreen: React.FC = () => {
                     { label: 'Highest Checkout', value: currentUser.allTimeHighestCheckout },
                 ].map(({ label, value }) => (
                     <div key={label} className="bg-slate-50 dark:bg-slate-800 rounded-lg p-4">
-                        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">{label}</div>
-                        <div className="text-2xl font-bold font-mono text-green-600">{value ?? '—'}</div>
+                        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 whitespace-nowrap">{label}</div>
+                        <div className="text-xl md:text-2xl font-bold font-mono text-green-600">{value ?? '—'}</div>
                     </div>
                 ))}
             </div>
-            <p className="text-xs text-slate-400 dark:text-slate-500 italic mt-3">Tracked from matches played after averages feature was enabled.</p>
         </div>
         <div className="grid md:grid-cols-2 gap-6">
             <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm text-center">
@@ -276,7 +295,7 @@ export const StatsScreen: React.FC = () => {
                     {x01UserStats.length > 0 && x01UserStats.some(d => d.games > 0) ? (
                         <ResponsiveContainer width="100%" height="100%">
                             <BarChart data={x01UserStats} layout="vertical" margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
-                                <XAxis type="number" domain={[0, 100]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} />
+                            <XAxis type="number" domain={[0, getWinPctDomainMax(x01UserStats)]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} />
                                 <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} width={80} />
                                 <Tooltip
                                     cursor={{fill: chartColors.cursor}}
@@ -294,14 +313,64 @@ export const StatsScreen: React.FC = () => {
                                     }}
                                 />
                                 <Bar dataKey="winPercentage" name="Win %" fill="transparent" radius={[0, 4, 4, 0]} strokeWidth={2}>
-                                {x01UserStats.map((entry, index) => (
-                                    <Cell
-                                        key={`cell-${index}`}
-                                        fill="transparent"
-                                        stroke={entry.games === 0 ? chartColors.barDisabled : entry.winPercentage >= 50 ? '#16a34a' : '#ef4444'}
-                                        strokeWidth={2}
-                                    />
-                                ))}
+                                  {x01UserStats.map((entry, index) => (
+                                      <Cell
+                                          key={`cell-${index}`}
+                                          fill="transparent"
+                                          stroke={entry.games === 0 ? chartColors.barDisabled : entry.winPercentage >= 50 ? '#16a34a' : '#ef4444'}
+                                          strokeWidth={2}
+                                      />
+                                  ))}
+                                  <LabelList
+                                    dataKey="winPercentage"
+                                    position="insideRight"
+                                    formatter={(value: number) =>
+                                      typeof value === 'number' ? `${value.toFixed(1)}%` : ''
+                                    }
+                                    content={(props: any) => {
+                                      const { x, y, width, value, index, height } = props;
+                                      const entry = x01UserStats[index];
+                                      const color = entry.games === 0
+                                        ? chartColors.barDisabled
+                                        : entry.winPercentage >= 50
+                                          ? '#16a34a'
+                                          : '#ef4444';
+                                      if (typeof value !== 'number') return null;
+                                      // For 0% bars, draw the label just to the right of the Y axis
+                                      if (value <= 0) {
+                                        const zeroX = (x ?? 0) + 4;
+                                        const zeroY = (y ?? 0) + (height ?? 0) / 2;
+                                        return (
+                                          <text
+                                            x={zeroX}
+                                            y={zeroY}
+                                            fill={chartColors.barDisabled}
+                                            textAnchor="start"
+                                            dominantBaseline="middle"
+                                            fontSize={11}
+                                            fontWeight={600}
+                                          >
+                                            0.0%
+                                          </text>
+                                        );
+                                      }
+                                      const labelX = (x ?? 0) + (width ?? 0) - 4;
+                                      const labelY = (y ?? 0) + (height ?? 0) / 2;
+                                      return (
+                                        <text
+                                          x={labelX}
+                                          y={labelY}
+                                          fill={color}
+                                          textAnchor="end"
+                                          dominantBaseline="middle"
+                                          fontSize={11}
+                                          fontWeight={600}
+                                        >
+                                          {value.toFixed(1)}%
+                                        </text>
+                                      );
+                                    }}
+                                  />
                                 </Bar>
                             </BarChart>
                         </ResponsiveContainer>
@@ -316,7 +385,7 @@ export const StatsScreen: React.FC = () => {
                     {cricketUserStats.length > 0 && cricketUserStats.some(d => d.games > 0) ? (
                         <ResponsiveContainer width="100%" height="100%">
                             <BarChart data={cricketUserStats} layout="vertical" margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
-                                <XAxis type="number" domain={[0, 100]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} />
+                                <XAxis type="number" domain={[0, getWinPctDomainMax(cricketUserStats)]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} />
                                 <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} width={80} />
                                 <Tooltip
                                     cursor={{fill: chartColors.cursor}}
@@ -334,14 +403,64 @@ export const StatsScreen: React.FC = () => {
                                     }}
                                 />
                                 <Bar dataKey="winPercentage" name="Win %" fill="transparent" radius={[0, 4, 4, 0]} strokeWidth={2}>
-                                {cricketUserStats.map((entry, index) => (
-                                    <Cell
-                                        key={`cell-${index}`}
-                                        fill="transparent"
-                                        stroke={entry.games === 0 ? chartColors.barDisabled : entry.winPercentage >= 50 ? '#16a34a' : '#ef4444'}
-                                        strokeWidth={2}
-                                    />
-                                ))}
+                                  {cricketUserStats.map((entry, index) => (
+                                      <Cell
+                                          key={`cell-${index}`}
+                                          fill="transparent"
+                                          stroke={entry.games === 0 ? chartColors.barDisabled : entry.winPercentage >= 50 ? '#16a34a' : '#ef4444'}
+                                          strokeWidth={2}
+                                      />
+                                  ))}
+                                  <LabelList
+                                    dataKey="winPercentage"
+                                    position="insideRight"
+                                    formatter={(value: number) =>
+                                      typeof value === 'number' ? `${value.toFixed(1)}%` : ''
+                                    }
+                                    content={(props: any) => {
+                                      const { x, y, width, value, index, height } = props;
+                                      const entry = cricketUserStats[index];
+                                      const color = entry.games === 0
+                                        ? chartColors.barDisabled
+                                        : entry.winPercentage >= 50
+                                          ? '#16a34a'
+                                          : '#ef4444';
+                                      if (typeof value !== 'number') return null;
+                                      // For 0% bars, draw the label just to the right of the Y axis
+                                      if (value <= 0) {
+                                        const zeroX = (x ?? 0) + 4;
+                                        const zeroY = (y ?? 0) + (height ?? 0) / 2;
+                                        return (
+                                          <text
+                                            x={zeroX}
+                                            y={zeroY}
+                                            fill={chartColors.barDisabled}
+                                            textAnchor="start"
+                                            dominantBaseline="middle"
+                                            fontSize={11}
+                                            fontWeight={600}
+                                          >
+                                            0.0%
+                                          </text>
+                                        );
+                                      }
+                                      const labelX = (x ?? 0) + (width ?? 0) - 4;
+                                      const labelY = (y ?? 0) + (height ?? 0) / 2;
+                                      return (
+                                        <text
+                                          x={labelX}
+                                          y={labelY}
+                                          fill={color}
+                                          textAnchor="end"
+                                          dominantBaseline="middle"
+                                          fontSize={11}
+                                          fontWeight={600}
+                                        >
+                                          {value.toFixed(1)}%
+                                        </text>
+                                      );
+                                    }}
+                                  />
                                 </Bar>
                             </BarChart>
                         </ResponsiveContainer>
@@ -351,6 +470,74 @@ export const StatsScreen: React.FC = () => {
                 </div>
             </div>
         </div>
+
+        {averagesData.length > 0 && (
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+            <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200 text-center">
+              All-time 12-dart Averages
+            </h3>
+            <div className="h-72 w-full">
+              <ResponsiveContainer
+                width="100%"
+                height="100%"
+                className="focus:outline-none focus-visible:outline-none"
+              >
+                <BarChart
+                  data={averagesData}
+                  layout="vertical"
+                  margin={{ top: 10, right: 16, left: 8, bottom: 8 }}
+                >
+                  <XAxis
+                    type="number"
+                    tick={{ fontSize: 12, fill: chartColors.tick }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    width={80}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  {/* <Tooltip
+                    cursor={{ fill: chartColors.cursor }}
+                    contentStyle={{
+                      backgroundColor: chartColors.tooltipBg,
+                      borderColor: chartColors.tooltipBorder,
+                      color: 'white'
+                    }}
+                    labelStyle={{ color: chartColors.tooltipTitle }}
+                    formatter={(value: any) =>
+                      typeof value === 'number'
+                        ? [value.toFixed(1), '12-dart average']
+                        : ['—', '12-dart average']
+                    }
+                  /> */}
+                  <Legend />
+                  <Bar
+                    dataKey="overall12"
+                    name="12-dart average"
+                    fill="transparent"
+                    stroke="#22c55e"
+                    strokeWidth={2}
+                    radius={[0, 4, 4, 0]}
+                  >
+                    <LabelList
+                      dataKey="overall12"
+                      position="insideRight"
+                      formatter={(value: number) =>
+                        typeof value === 'number' ? value.toFixed(1) : ''
+                      }
+                      style={{ fill: '#16a34a', fontSize: 11, fontWeight: 600 }}
+                    />
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
 
 
     </div>);
