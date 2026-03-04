@@ -75,6 +75,9 @@ export interface MatchSummary {
   date: string;
   mode: GameMode;
   cricketMode?: CricketMode;
+  // Tournament linkage (optional)
+  tournamentId?: string;
+  tournamentMatchId?: string;
   playerIds: string[];    // IDs of participants
   winnerId: string;       // ID of winner
   playerNames: string[];  // Display names
@@ -104,5 +107,12 @@ export interface Tournament {
   matches: TournamentMatch[];
   dateCreated: string;
   dateFinished?: string;
-  standings?: any[];
+  standings?: {
+    playerId: string;
+    name: string;
+    wins: number;
+    matchesPlayed: number;
+    tournamentAvg9?: number | null;
+    tournamentAvg12?: number | null;
+  }[];
 }

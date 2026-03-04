@@ -463,17 +463,99 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
   const finishAndSaveTournament = async () => {
     if (activeTournament) {
-        const finalStats = activeTournament.playerIds.map(pid => {
-            const wins = activeTournament.matches.filter(m => m.winnerId === pid).length;
-            const matchesPlayed = activeTournament.matches.filter(m => (m.player1Id === pid || m.player2Id === pid) && m.status === 'finished').length;
-            const participant = activeTournament.participants?.find(p => p.id === pid);
+        const isX01Tournament =
+          activeTournament.mode === GameMode.X01_301 ||
+          activeTournament.mode === GameMode.X01_501;
+
+        const tournamentSummaries = isX01Tournament
+          ? matchHistory.filter(
+              (m) =>
+                m.tournamentId === activeTournament.id &&
+                m.mode !== GameMode.CRICKET &&
+                m.history
+            )
+          : [];
+
+        const finalStats = activeTournament.playerIds
+          .map((pid) => {
+            const wins = activeTournament.matches.filter(
+              (m) => m.winnerId === pid
+            ).length;
+            const matchesPlayed = activeTournament.matches.filter(
+              (m) =>
+                (m.player1Id === pid || m.player2Id === pid) &&
+                m.status === 'finished'
+            ).length;
+            const participant = activeTournament.participants?.find(
+              (p) => p.id === pid
+            );
+
+            let tournamentAvg9: number | null = null;
+            let tournamentAvg12: number | null = null;
+
+            if (isX01Tournament && tournamentSummaries.length > 0) {
+              const summariesForPlayer = tournamentSummaries.filter((s) =>
+                s.playerIds.includes(pid)
+              );
+
+              let sum9 = 0;
+              let count9 = 0;
+              let sum12 = 0;
+              let count12 = 0;
+
+              summariesForPlayer.forEach((summary) => {
+                const turnsNewestFirst =
+                  summary.history?.filter((t) => t.playerId === pid) ?? [];
+                if (!turnsNewestFirst.length) return;
+
+                // Reuse the same per-match averaging logic as global stats
+                const turnsOldestFirst = [...turnsNewestFirst].reverse();
+                const effectiveScores = turnsOldestFirst.map((turn) =>
+                  turn.isBust ? 0 : getTurnScore(turn)
+                );
+
+                const scores9 = effectiveScores.slice(
+                  0,
+                  Math.min(effectiveScores.length, 3)
+                );
+                const avg9 =
+                  scores9.length > 0
+                    ? scores9.reduce((sum, s) => sum + s, 0) / scores9.length
+                    : null;
+
+                const scores12 = effectiveScores.slice(
+                  0,
+                  Math.min(effectiveScores.length, 4)
+                );
+                const avg12 =
+                  scores12.length > 0
+                    ? scores12.reduce((sum, s) => sum + s, 0) / scores12.length
+                    : null;
+
+                if (avg9 != null) {
+                  sum9 += avg9;
+                  count9 += 1;
+                }
+                if (avg12 != null) {
+                  sum12 += avg12;
+                  count12 += 1;
+                }
+              });
+
+              tournamentAvg9 = count9 > 0 ? sum9 / count9 : null;
+              tournamentAvg12 = count12 > 0 ? sum12 / count12 : null;
+            }
+
             return {
               playerId: pid,
               name: participant?.name || 'Unknown',
               wins,
-              matchesPlayed
+              matchesPlayed,
+              tournamentAvg9,
+              tournamentAvg12,
             };
-        }).sort((a, b) => b.wins - a.wins);
+          })
+          .sort((a, b) => b.wins - a.wins);
 
         const finishedTournament = { ...activeTournament, dateFinished: new Date().toISOString(), status: 'finished' as const, standings: finalStats };
         
@@ -560,6 +642,49 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         }
     }
     return { updatedPlayers: tempPlayers, winnerId, bust };
+  };
+
+  const getTurnScore = (turn: Turn) =>
+    turn.hits.reduce((sum, hit) => sum + hit.value * hit.multiplier, 0);
+
+  const computeX01TurnAverages = (turnsNewestFirst: Turn[]) => {
+    if (!turnsNewestFirst.length) {
+      return {
+        avg9: null as number | null,
+        avg12: null as number | null,
+        highestThrow: 0,
+        highestCheckout: null as number | null,
+      };
+    }
+
+    const turnsOldestFirst = [...turnsNewestFirst].reverse();
+
+    const effectiveScores = turnsOldestFirst.map((turn) =>
+      turn.isBust ? 0 : getTurnScore(turn)
+    );
+
+    const highestThrow =
+      effectiveScores.length > 0 ? Math.max(...effectiveScores) : 0;
+
+    const scores9 = effectiveScores.slice(0, Math.min(effectiveScores.length, 3));
+    const avg9 =
+      scores9.length > 0
+        ? scores9.reduce((sum, s) => sum + s, 0) / scores9.length
+        : null;
+
+    const scores12 = effectiveScores.slice(
+      0,
+      Math.min(effectiveScores.length, 4)
+    );
+    const avg12 =
+      scores12.length > 0
+        ? scores12.reduce((sum, s) => sum + s, 0) / scores12.length
+        : null;
+
+    const highestCheckout =
+      turnsNewestFirst.length > 0 ? getTurnScore(turnsNewestFirst[0]) : null;
+
+    return { avg9, avg12, highestThrow, highestCheckout };
   };
 
   const addHit = (hit: Hit) => {
@@ -693,6 +818,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
           date: activeMatch.date,
           mode: activeMatch.mode,
           cricketMode: activeMatch.cricketMode,
+          tournamentId: activeMatch.tournamentId,
+          tournamentMatchId: activeMatch.tournamentMatchId,
           playerIds: activeMatch.players.map(p => p.playerId),
           winnerId: activeMatch.winnerId || '',
           winnerName: matchPlayerProfiles.find(p => p.id === activeMatch.winnerId)?.username || 'Unknown',
@@ -714,8 +841,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
     // Update Player Stats in Firestore
     const isX01 = activeMatch.mode === GameMode.X01_301 || activeMatch.mode === GameMode.X01_501;
-    const getTurnScore = (turn: Turn) =>
-      turn.hits.reduce((sum, hit) => sum + hit.value * hit.multiplier, 0);
 
     await Promise.all(activeMatch.players.map(async (mp) => {
       try {
@@ -725,40 +850,34 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
         const userData = userSnap.data();
 
-        // fullHistory is newest-first; filter per player then reverse to get oldest-first
+        // fullHistory is newest-first
         const playerTurnsNewestFirst = fullHistory.filter(t => t.playerId === mp.playerId);
-        const playerTurns = [...playerTurnsNewestFirst].reverse();
-
-        // Use the bust flag stamped on each turn at the time it was played.
-        // This is guaranteed to match the game's own bust logic exactly.
-        const effectiveScores = playerTurns.map((turn) =>
-          turn.isBust ? 0 : getTurnScore(turn)
-        );
-
-        const matchHighestThrow = effectiveScores.length > 0 ? Math.max(...effectiveScores) : 0;
+        const { avg9, avg12, highestThrow, highestCheckout } =
+          computeX01TurnAverages(playerTurnsNewestFirst);
 
         const updates: Record<string, any> = {
-          allTimeHighestThrow: Math.max(userData.allTimeHighestThrow ?? 0, matchHighestThrow),
+          allTimeHighestThrow: Math.max(userData.allTimeHighestThrow ?? 0, highestThrow),
         };
 
-        if (isX01 && playerTurns.length >= 1) {
-          const scores9 = effectiveScores.slice(0, Math.min(effectiveScores.length, 3));
-          const matchAvg9 = scores9.reduce((sum, s) => sum + s, 0) / scores9.length;
+        if (isX01 && playerTurnsNewestFirst.length >= 1) {
+          if (avg9 != null) {
           const count9 = userData.x01Matches9DartCount ?? 0;
-          updates.best9DartAvg = Math.max(userData.best9DartAvg ?? 0, matchAvg9);
-          updates.overall9DartAvg = ((userData.overall9DartAvg ?? 0) * count9 + matchAvg9) / (count9 + 1);
+          updates.best9DartAvg = Math.max(userData.best9DartAvg ?? 0, avg9);
+          updates.overall9DartAvg = ((userData.overall9DartAvg ?? 0) * count9 + avg9) / (count9 + 1);
           updates.x01Matches9DartCount = count9 + 1;
+          }
 
-          const scores12 = effectiveScores.slice(0, Math.min(effectiveScores.length, 4));
-          const matchAvg12 = scores12.reduce((sum, s) => sum + s, 0) / scores12.length;
+          if (avg12 != null) {
           const count12 = userData.x01Matches12DartCount ?? 0;
-          updates.best12DartAvg = Math.max(userData.best12DartAvg ?? 0, matchAvg12);
-          updates.overall12DartAvg = ((userData.overall12DartAvg ?? 0) * count12 + matchAvg12) / (count12 + 1);
+          updates.best12DartAvg = Math.max(userData.best12DartAvg ?? 0, avg12);
+          updates.overall12DartAvg = ((userData.overall12DartAvg ?? 0) * count12 + avg12) / (count12 + 1);
           updates.x01Matches12DartCount = count12 + 1;
+          }
 
           if (mp.playerId === activeMatch.winnerId && playerTurnsNewestFirst.length > 0) {
-            const checkoutScore = getTurnScore(playerTurnsNewestFirst[0]);
-            updates.allTimeHighestCheckout = Math.max(userData.allTimeHighestCheckout ?? 0, checkoutScore);
+            if (highestCheckout != null) {
+              updates.allTimeHighestCheckout = Math.max(userData.allTimeHighestCheckout ?? 0, highestCheckout);
+            }
           }
         }
 

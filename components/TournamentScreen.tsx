@@ -1,13 +1,50 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useGame } from '../context/GameContext';
+import { GameMode, MatchSummary, Turn } from '../types';
 import { Button } from './Button';
 import { Trophy, Play, CheckCircle2, Calendar, Trash2, Crown } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
+const getTurnScore = (turn: Turn) =>
+  turn.hits.reduce((sum, hit) => sum + hit.value * hit.multiplier, 0);
+
+const computeX01TurnAveragesForSummary = (summary: MatchSummary, playerId: string) => {
+  if (!summary.history || summary.mode === GameMode.CRICKET) {
+    return { avg9: null as number | null, avg12: null as number | null };
+  }
+
+  const turnsNewestFirst = summary.history.filter(t => t.playerId === playerId);
+  if (!turnsNewestFirst.length) {
+    return { avg9: null, avg12: null };
+  }
+
+  const turnsOldestFirst = [...turnsNewestFirst].reverse();
+  const effectiveScores = turnsOldestFirst.map(turn =>
+    turn.isBust ? 0 : getTurnScore(turn)
+  );
+
+  const scores9 = effectiveScores.slice(0, Math.min(effectiveScores.length, 3));
+  const avg9 =
+    scores9.length > 0
+      ? scores9.reduce((sum, s) => sum + s, 0) / scores9.length
+      : null;
+
+  const scores12 = effectiveScores.slice(
+    0,
+    Math.min(effectiveScores.length, 4)
+  );
+  const avg12 =
+    scores12.length > 0
+      ? scores12.reduce((sum, s) => sum + s, 0) / scores12.length
+      : null;
+
+  return { avg9, avg12 };
+};
+
 export const TournamentScreen: React.FC = () => {
-  const { activeTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, quitTournament } = useGame();
+  const { activeTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, quitTournament, matchHistory } = useGame();
   const [participantProfiles, setParticipantProfiles] = useState<any[]>([]);
 
   useEffect(() => {
@@ -33,17 +70,92 @@ export const TournamentScreen: React.FC = () => {
     return participantProfiles.find(p => p.id === id)?.username || 'Unknown';
   };
 
-  // Calculate Standings
-  const stats = activeTournament.playerIds.map(pid => {
-    const wins = activeTournament.matches.filter(m => m.winnerId === pid).length;
-    const matchesPlayed = activeTournament.matches.filter(m => (m.player1Id === pid || m.player2Id === pid) && m.status === 'finished').length;
-    return {
-      playerId: pid,
-      name: getPlayerName(pid),
-      wins,
-      matchesPlayed
-    };
-  }).sort((a, b) => b.wins - a.wins || b.matchesPlayed - a.matchesPlayed); // Sort by wins, then by activity
+  const tournamentMatchSummaries = useMemo(
+    () =>
+      matchHistory.filter(
+        (m) =>
+          m.tournamentId === activeTournament.id &&
+          m.mode !== GameMode.CRICKET
+      ),
+    [matchHistory, activeTournament.id]
+  );
+
+  // Calculate Standings + per-tournament X01 averages
+  const stats = activeTournament.playerIds
+    .map(pid => {
+      const wins = activeTournament.matches.filter(m => m.winnerId === pid).length;
+      const matchesPlayed = activeTournament.matches.filter(
+        m =>
+          (m.player1Id === pid || m.player2Id === pid) &&
+          m.status === 'finished'
+      ).length;
+
+      // Per-tournament averages from completed X01 matches
+      const summariesForPlayer = tournamentMatchSummaries.filter(s =>
+        s.playerIds.includes(pid)
+      );
+
+      let sum9 = 0;
+      let count9 = 0;
+      let sum12 = 0;
+      let count12 = 0;
+
+      summariesForPlayer.forEach((summary) => {
+        const { avg9, avg12 } = computeX01TurnAveragesForSummary(summary, pid);
+        if (avg9 != null) {
+          sum9 += avg9;
+          count9 += 1;
+        }
+        if (avg12 != null) {
+          sum12 += avg12;
+          count12 += 1;
+        }
+      });
+
+      const tournamentAvg9 = count9 > 0 ? sum9 / count9 : null;
+      const tournamentAvg12 = count12 > 0 ? sum12 / count12 : null;
+
+      return {
+        playerId: pid,
+        name: getPlayerName(pid),
+        wins,
+        matchesPlayed,
+        tournamentAvg9,
+        tournamentAvg12,
+      };
+    })
+    .sort((a, b) => {
+      // 1) More points (wins) first
+      if (b.wins !== a.wins) return b.wins - a.wins;
+
+      // 2) If tied on points, fewer games played takes the lead
+      if (a.matchesPlayed !== b.matchesPlayed) {
+        return a.matchesPlayed - b.matchesPlayed;
+      }
+
+      // 3) If still tied, use head‑to‑head result
+      const headToHeadMatches = activeTournament.matches.filter(
+        m =>
+          m.status === 'finished' &&
+          ((m.player1Id === a.playerId && m.player2Id === b.playerId) ||
+            (m.player1Id === b.playerId && m.player2Id === a.playerId))
+      );
+
+      const aHeadWins = headToHeadMatches.filter(
+        m => m.winnerId === a.playerId
+      ).length;
+      const bHeadWins = headToHeadMatches.filter(
+        m => m.winnerId === b.playerId
+      ).length;
+
+      if (aHeadWins !== bHeadWins) {
+        // player with more head‑to‑head wins goes ahead
+        return bHeadWins - aHeadWins;
+      }
+
+      // Otherwise leave them in existing order
+      return 0;
+    });
 
   const upcomingMatches = activeTournament.matches.filter(m => m.status !== 'finished');
   const finishedMatches = activeTournament.matches.filter(m => m.status === 'finished');
@@ -87,6 +199,8 @@ export const TournamentScreen: React.FC = () => {
                     <th className="p-3 text-left">Player</th>
                     <th className="p-3 text-center">Played</th>
                     <th className="p-3 text-center text-green-600">Wins</th>
+                    <th className="p-3 text-center hidden sm:table-cell">9-dart avg</th>
+                    <th className="p-3 text-center hidden sm:table-cell">12-dart avg</th>
                 </tr>
             </thead>
             <tbody>
@@ -99,6 +213,12 @@ export const TournamentScreen: React.FC = () => {
                         </td>
                         <td className="p-3 text-center text-slate-500 dark:text-slate-400">{stat.matchesPlayed}</td>
                         <td className="p-3 text-center font-bold text-green-700 dark:text-green-400 text-lg">{stat.wins}</td>
+                        <td className="p-3 text-center hidden sm:table-cell font-mono text-xs text-slate-600 dark:text-slate-300">
+                          {stat.tournamentAvg9 != null ? stat.tournamentAvg9.toFixed(1) : '—'}
+                        </td>
+                        <td className="p-3 text-center hidden sm:table-cell font-mono text-xs text-slate-600 dark:text-slate-300">
+                          {stat.tournamentAvg12 != null ? stat.tournamentAvg12.toFixed(1) : '—'}
+                        </td>
                     </tr>
                 ))}
             </tbody>

@@ -851,20 +851,67 @@ export const StatsScreen: React.FC = () => {
                                         </button>
 
                                         {isExpanded && (
-                                            <div className="border-t border-slate-100 dark:border-slate-800 px-4 py-3 space-y-2">
-                                                {t.standings && t.standings.length > 0 ? (
-                                                    t.standings.map((s: any, i: number) => (
-                                                        <div key={s.playerId} className="flex items-center gap-3">
-                                                            <span className="w-6 text-center text-base">{medalLabels[i] ?? `#${i + 1}`}</span>
-                                                            <span className={`font-medium text-sm ${i < 3 ? medalColors[i] : 'text-slate-500 dark:text-slate.200'}`}>
-                                                                {getParticipantName(t, s.playerId)}
-                                                            </span>
-                                                        </div>
-                                                    ))
-                                                ) : (
-                                                    <p className="text-xs text-slate-400 italic">No standings recorded.</p>
-                                                )}
-                                            </div>
+                                          <div className="border-t border-slate-100 dark:border-slate-800 px-4 py-3">
+                                            {t.standings && t.standings.length > 0 ? (
+                                              <div className="overflow-x-auto">
+                                                <table className="w-full text-xs min-w-[420px]">
+                                                  <thead>
+                                                    <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-700">
+                                                      <th className="p-2 text-left w-10">#</th>
+                                                      <th className="p-2 text-left">Player</th>
+                                                      <th className="p-2 text-center">Played</th>
+                                                      <th className="p-2 text-center">Wins</th>
+                                                      <th className="p-2 text-center">9-dart</th>
+                                                      <th className="p-2 text-center">12-dart</th>
+                                                    </tr>
+                                                  </thead>
+                                                  <tbody>
+                                                    {t.standings.map((s: any, i: number) => (
+                                                      <tr
+                                                        key={s.playerId}
+                                                        className="border-b last:border-0 border-slate-50 dark:border-slate-800"
+                                                      >
+                                                        <td className="p-2 text-center">
+                                                          {medalLabels[i] ?? `#${i + 1}`}
+                                                        </td>
+                                                        <td className="p-2">
+                                                          <span
+                                                            className={`font-medium ${
+                                                              i < 3
+                                                                ? medalColors[i]
+                                                                : 'text-slate-700 dark:text-slate-200'
+                                                            }`}
+                                                          >
+                                                            {getParticipantName(t, s.playerId)}
+                                                          </span>
+                                                        </td>
+                                                        <td className="p-2 text-center text-slate-500 dark:text-slate-400">
+                                                          {s.matchesPlayed ?? '—'}
+                                                        </td>
+                                                        <td className="p-2 text-center font-semibold text-green-700 dark:text-green-400">
+                                                          {s.wins ?? '—'}
+                                                        </td>
+                                                        <td className="p-2 text-center font-mono text-slate-600 dark:text-slate-300">
+                                                          {s.tournamentAvg9 != null
+                                                            ? s.tournamentAvg9.toFixed(1)
+                                                            : '—'}
+                                                        </td>
+                                                        <td className="p-2 text-center font-mono text-slate-600 dark:text-slate-300">
+                                                          {s.tournamentAvg12 != null
+                                                            ? s.tournamentAvg12.toFixed(1)
+                                                            : '—'}
+                                                        </td>
+                                                      </tr>
+                                                    ))}
+                                                  </tbody>
+                                                </table>
+                                              </div>
+                                            ) : (
+                                              <p className="text-xs text-slate-400 italic">
+                                                No standings recorded.
+                                              </p>
+                                            )}
+                                          </div>
                                         )}
                                     </div>
                                 );
