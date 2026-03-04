@@ -160,6 +160,50 @@ export const TournamentScreen: React.FC = () => {
   const upcomingMatches = activeTournament.matches.filter(m => m.status !== 'finished');
   const finishedMatches = activeTournament.matches.filter(m => m.status === 'finished');
 
+  // Recommend next match to play:
+  // - Prefer players who have played fewer games overall
+  // - Try to avoid players who just played in the most recent finished match
+  const recommendedMatchId = useMemo(() => {
+    if (upcomingMatches.length === 0) return null;
+
+    const lastFinished = finishedMatches.length > 0 ? finishedMatches[finishedMatches.length - 1] : null;
+    const lastPlayers = lastFinished
+      ? new Set<string>([lastFinished.player1Id, lastFinished.player2Id])
+      : null;
+
+    // Build a quick lookup for how many games each player has played
+    const matchesPlayedMap: Record<string, number> = {};
+    stats.forEach((s) => {
+      matchesPlayedMap[s.playerId] = s.matchesPlayed;
+    });
+
+    let bestMatchId: string | null = null;
+    let bestScore = Number.POSITIVE_INFINITY;
+
+    upcomingMatches.forEach((match) => {
+      const p1Played = matchesPlayedMap[match.player1Id] ?? 0;
+      const p2Played = matchesPlayedMap[match.player2Id] ?? 0;
+
+      // Lower total games played is better
+      let score = p1Played + p2Played;
+
+      // Strongly discourage back-to-back games for players from the last match
+      const involvesLastPlayer =
+        lastPlayers &&
+        (lastPlayers.has(match.player1Id) || lastPlayers.has(match.player2Id));
+      if (involvesLastPlayer) {
+        score += 1000;
+      }
+
+      if (score < bestScore) {
+        bestScore = score;
+        bestMatchId = match.id;
+      }
+    });
+
+    return bestMatchId;
+  }, [upcomingMatches, finishedMatches, stats]);
+
   // Check for a tie-breaker scenario
   const isTieBreakerNeeded = () => {
     if (upcomingMatches.length > 0 || stats.length < 2) return false;
@@ -254,12 +298,27 @@ export const TournamentScreen: React.FC = () => {
             {upcomingMatches.map(match => {
                 const p1Name = getPlayerName(match.player1Id);
                 const p2Name = getPlayerName(match.player2Id);
+                const isRecommended = match.id === recommendedMatchId;
                 return (
-                    <div key={match.id} className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm flex justify-between items-center">
-                        <div className="flex items-center gap-3 text-slate-800 dark:text-slate-200 font-medium">
-                            <span>{p1Name}</span>
-                            <span className="text-slate-300 dark:text-slate-600 text-xs font-bold">VS</span>
-                            <span>{p2Name}</span>
+                    <div
+                      key={match.id}
+                      className={`bg-white dark:bg-slate-900 p-4 rounded-lg border shadow-sm flex justify-between items-center ${
+                        isRecommended
+                          ? 'border-green-500 ring-2 ring-green-300'
+                          : 'border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center gap-3 text-slate-800 dark:text-slate-200 font-medium">
+                              <span>{p1Name}</span>
+                              <span className="text-slate-300 dark:text-slate-600 text-xs font-bold">VS</span>
+                              <span>{p2Name}</span>
+                          </div>
+                          {isRecommended && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-green-50 text-green-700 border border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-700">
+                              Recommended next
+                            </span>
+                          )}
                         </div>
                         <Button size="sm" onClick={() => startTournamentMatch(match.id)}>
                             Play <Play size={14} className="ml-1" />
