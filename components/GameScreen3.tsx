@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Undo2, SkipForward, Ban, SkipBack, Delete } from 'lucide-react';
 import { ScoreboardX01 } from './ScoreboardX01';
 import { GameMode } from '../types';
@@ -7,11 +7,15 @@ import { checkX01Bust } from '../utils/scoring';
 import { useGame } from '../context/GameContext';
 import { MatchFinishedScreen } from './MatchFinishedScreen';
 import { GameHeader } from './GameHeader';
+import { useAuth } from '../context/AuthContext';
+
+type GameViewMode = 'all-in-one' | 'tabs' | 'per-turn';
 
 export const GameScreen3: React.FC = () => {
   const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder } = useGame();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
+  const { userProfile, updateSettings, profileLoading } = useAuth();
 
   // Helper for display mode label
   const modeLabel = useMemo(() => {
@@ -36,6 +40,18 @@ export const GameScreen3: React.FC = () => {
     return averages;
   }, [activeMatch]);
 
+  const currentViewMode: GameViewMode = (userProfile?.settings?.gameViewMode as GameViewMode) || 'per-turn';
+
+  const handleViewModeChange = async (mode: GameViewMode) => {
+    if (profileLoading) return;
+    if (mode === currentViewMode) return;
+    try {
+      await updateSettings({ gameViewMode: mode });
+    } catch (error) {
+      console.error('Failed to update game view mode:', error);
+    }
+  };
+
   if (!activeMatch) return null;
 
   const handleNumberPress = (num: number) => {
@@ -52,7 +68,10 @@ export const GameScreen3: React.FC = () => {
   };
 
   const handleEnter = () => {
-    const score = inputValue === '' ? 0 : parseInt(inputValue, 10);
+    // If nothing was entered, do not record a 0-score hit
+    if (inputValue === '') return;
+
+    const score = parseInt(inputValue, 10);
     if (isNaN(score)) return;
 
     const currentPlayerScore = activeMatch.players[activeMatch.currentTurnIndex].currentScore;
@@ -82,6 +101,28 @@ export const GameScreen3: React.FC = () => {
   const isBust = activeMatch.mode !== GameMode.CRICKET && checkX01Bust(turnStartScore, activeMatch.currentTurnHits, activeMatch.checkoutMode);
   
   const isInputDisabled = turnLimitReached || isBust;
+
+  // Allow physical keyboard input for per-turn mode
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Ignore input if turn is locked or match finished
+      if (isInputDisabled || activeMatch.isFinished) return;
+
+      if (e.key >= '0' && e.key <= '9') {
+        e.preventDefault();
+        handleNumberPress(Number(e.key));
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        handleBackspace();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        handleEnter();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isInputDisabled, activeMatch.isFinished]);
 
   // Win state
   if (activeMatch.isFinished) {
@@ -114,6 +155,34 @@ export const GameScreen3: React.FC = () => {
         quitGame={quitGame}
       />
 
+      {/* X01 View Mode Switcher */}
+      <div className="flex justify-center mb-3">
+        <div className="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 p-1 text-xs">
+          <button
+            type="button"
+            onClick={() => handleViewModeChange('all-in-one')}
+            className={`px-3 py-1 rounded-full font-semibold transition-colors ${
+              currentViewMode === 'all-in-one'
+                ? 'bg-white dark:bg-slate-900 text-green-700 dark:text-green-400 shadow'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            Throw
+          </button>
+          <button
+            type="button"
+            onClick={() => handleViewModeChange('per-turn')}
+            className={`ml-1 px-3 py-1 rounded-full font-semibold transition-colors ${
+              currentViewMode === 'per-turn'
+                ? 'bg-white dark:bg-slate-900 text-green-700 dark:text-green-400 shadow'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            Round
+          </button>
+        </div>
+      </div>
+
       {/* Scoreboard */}
       <ScoreboardX01 players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} playerAverages={playerAverages} />
       
@@ -141,24 +210,41 @@ export const GameScreen3: React.FC = () => {
       {/* Input Area */}
       <div className="flex-1 flex flex-col items-center justify-center gap-4">
         <div className="w-full max-w-xs mx-auto">
-            <div className="bg-slate-100 rounded-lg p-4 text-center mb-4">
-                <span className="text-5xl font-mono font-bold text-slate-800 tracking-tight">{inputValue || '0'}</span>
-                <p className="text-xs text-slate-400 uppercase font-bold tracking-wider">Enter Score</p>
+            <div className="bg-slate-100 dark:bg-slate-900 rounded-lg p-4 text-center mb-4">
+                <span className="text-5xl font-mono font-bold text-slate-800 dark:text-slate-100 tracking-tight">{inputValue || '0'}</span>
+                <p className="text-xs text-slate-400 dark:text-slate-500 uppercase font-bold tracking-wider">Enter Score</p>
             </div>
 
             <div className="grid grid-cols-3 gap-2">
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
-                    <button key={num} onClick={() => handleNumberPress(num)} disabled={isInputDisabled} className="h-16 bg-white rounded-lg text-2xl font-bold text-slate-700 shadow-sm border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
+                    <button
+                      key={num}
+                      onClick={() => handleNumberPress(num)}
+                      disabled={isInputDisabled}
+                      className="h-16 bg-white dark:bg-slate-800 rounded-lg text-2xl font-bold text-slate-700 dark:text-slate-100 shadow-sm border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
                         {num}
                     </button>
                 ))}
-                <button onClick={handleBackspace} disabled={isInputDisabled} className="h-16 bg-white rounded-lg text-2xl font-bold text-slate-700 shadow-sm border border-slate-200 flex items-center justify-center hover:bg-slate-50 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
+                <button
+                  onClick={handleBackspace}
+                  disabled={isInputDisabled}
+                  className="h-16 bg-white dark:bg-slate-800 rounded-lg text-2xl font-bold text-slate-700 dark:text-slate-100 shadow-sm border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                >
                     <Delete size={24} />
                 </button>
-                <button onClick={() => handleNumberPress(0)} disabled={isInputDisabled} className="h-16 bg-white rounded-lg text-2xl font-bold text-slate-700 shadow-sm border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
+                <button
+                  onClick={() => handleNumberPress(0)}
+                  disabled={isInputDisabled}
+                  className="h-16 bg-white dark:bg-slate-800 rounded-lg text-2xl font-bold text-slate-700 dark:text-slate-100 shadow-sm border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                >
                     0
                 </button>
-                <button onClick={handleEnter} disabled={isInputDisabled} className="h-16 bg-green-600 text-white rounded-lg text-lg font-bold shadow-md hover:bg-green-700 active:scale-95 transition-all flex items-center justify-center disabled:bg-green-600/40 disabled:cursor-not-allowed">
+                <button
+                  onClick={handleEnter}
+                  disabled={isInputDisabled}
+                  className="h-16 bg-green-600 text-white rounded-lg text-lg font-bold shadow-md hover:bg-green-700 active:scale-95 transition-all flex items-center justify-center disabled:bg-green-600/40 disabled:cursor-not-allowed"
+                >
                     Enter
                 </button>
             </div>
@@ -166,7 +252,7 @@ export const GameScreen3: React.FC = () => {
       </div>
 
       {/* Action Bar */}
-      <div className="sticky bottom-0 bg-white/90  backdrop-blur-sm border-t border-slate-200 p-4 -mx-4 sm:mx-0 mt-4 flex gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+      <div className="sticky bottom-0 bg-white/90 dark:bg-slate-950/90 backdrop-blur-sm border-t border-slate-200 dark:border-slate-800 p-4 -mx-4 sm:mx-0 mt-4 flex gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
         {activeMatch.currentTurnHits.length > 0 ? (
             <Button variant="outline" size="lg" className="flex-1 py-4 text-base" onClick={() => { undoLastHit(); setInputValue(''); }}>
                 <Undo2 className="mr-2 h-5 w-5" /> Undo Last Hit

@@ -7,11 +7,15 @@ import { checkX01Bust } from '../utils/scoring';
 import { useGame } from '../context/GameContext';
 import { MatchFinishedScreen } from './MatchFinishedScreen';
 import { GameHeader } from './GameHeader';
+import { useAuth } from '../context/AuthContext';
+
+type GameViewMode = 'all-in-one' | 'tabs' | 'per-turn';
 
 export const GameScreen2: React.FC = () => {
   const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder } = useGame();
   const [mobileTab, setMobileTab] = useState<'S' | 'D' | 'T'>('S'); // For mobile layout
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { userProfile, updateSettings, profileLoading } = useAuth();
 
   // Helper for display mode label
   // FIX: Moved useMemo above the conditional return to prevent React Hook Error #300
@@ -40,6 +44,18 @@ export const GameScreen2: React.FC = () => {
     });
     return averages;
   }, [activeMatch]);
+
+  const currentViewMode: GameViewMode = (userProfile?.settings?.gameViewMode as GameViewMode) || 'all-in-one';
+
+  const handleViewModeChange = async (mode: GameViewMode) => {
+    if (profileLoading) return;
+    if (mode === currentViewMode) return;
+    try {
+      await updateSettings({ gameViewMode: mode });
+    } catch (error) {
+      console.error('Failed to update game view mode:', error);
+    }
+  };
 
   if (!activeMatch) return null;
 
@@ -116,6 +132,34 @@ export const GameScreen2: React.FC = () => {
         quitGame={quitGame}
         turnTotal={activeMatch.currentTurnHits.reduce((sum, h) => sum + (h.value * h.multiplier), 0)}
       />
+
+      {/* X01 View Mode Switcher */}
+      <div className="flex justify-center mb-3">
+        <div className="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 p-1 text-xs">
+          <button
+            type="button"
+            onClick={() => handleViewModeChange('all-in-one')}
+            className={`px-3 py-1 rounded-full font-semibold transition-colors ${
+              currentViewMode === 'all-in-one'
+                ? 'bg-white dark:bg-slate-900 text-green-700 dark:text-green-400 shadow'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            Throw
+          </button>
+          <button
+            type="button"
+            onClick={() => handleViewModeChange('per-turn')}
+            className={`ml-1 px-3 py-1 rounded-full font-semibold transition-colors ${
+              currentViewMode === 'per-turn'
+                ? 'bg-white dark:bg-slate-900 text-green-700 dark:text-green-400 shadow'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            Round
+          </button>
+        </div>
+      </div>
 
       {/* Scoreboard */}
       <ScoreboardX01 players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} playerAverages={playerAverages} />
