@@ -4,7 +4,7 @@ import { useGame } from '../context/GameContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList, LineChart, Line, CartesianGrid } from 'recharts';
-import { Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp } from 'lucide-react';
+import { Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp, Info } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { GameMode } from '../types';
@@ -28,6 +28,7 @@ export const StatsScreen: React.FC = () => {
   const [activeTab, setActiveTab] = useState<StatsTab>('overview');
   const [friendProfiles, setFriendProfiles] = useState<any[]>([]);
   const [expandedTournamentId, setExpandedTournamentId] = useState<string | null>(null);
+  const [medalTooltipVisible, setMedalTooltipVisible] = useState(false);
 
   // Head to Head State
   const [h2hPlayer1, setH2hPlayer1] = useState<string>('');
@@ -114,7 +115,8 @@ export const StatsScreen: React.FC = () => {
         tournamentsPlayed: tournamentsPlayed.length,
         podiums: { first, second, third }
       };
-    });
+    })
+    .filter(s => s.tournamentsPlayed > 0);
 
     return stats.sort((a, b) => 
       b.podiums.first - a.podiums.first || b.podiums.second - a.podiums.second || b.podiums.third - a.podiums.third
@@ -828,6 +830,27 @@ export const StatsScreen: React.FC = () => {
                                     <th className="p-3 text-center text-yellow-500">1st</th>
                                     <th className="p-3 text-center text-slate-500">2nd</th>
                                     <th className="p-3 text-center text-orange-500">3rd</th>
+                                    <th className="p-3 text-center relative">
+                                        <span
+                                          className="inline-flex items-center gap-1 cursor-help"
+                                          onMouseEnter={() => setMedalTooltipVisible(true)}
+                                          onMouseLeave={() => setMedalTooltipVisible(false)}
+                                        >
+                                          Medal point index
+                                          <Info size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />
+                                        </span>
+                                        {medalTooltipVisible && (
+                                          <div
+                                            className="absolute right-0 top-full z-50 mt-1 w-64 px-3 py-2 text-xs rounded-lg shadow-lg border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200"
+                                            onMouseEnter={() => setMedalTooltipVisible(true)}
+                                            onMouseLeave={() => setMedalTooltipVisible(false)}
+                                          >
+                                            <p className="font-medium mb-1">Medal points</p>
+                                            <p className="text-slate-500 dark:text-slate-400">Gold = 3 pts, Silver = 2 pts, Bronze = 1 pt.</p>
+                                            <p className="mt-1 text-slate-500 dark:text-slate-400">Medal % = (your medal points total) / tournaments played. .</p>
+                                          </div>
+                                        )}
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -841,6 +864,11 @@ export const StatsScreen: React.FC = () => {
                                         <td className="p-3 text-center font-bold text-lg font-mono text-yellow-500">{stat.podiums.first}</td>
                                         <td className="p-3 text-center font-bold text-lg font-mono text-slate-500 dark:text-slate-400">{stat.podiums.second}</td>
                                         <td className="p-3 text-center font-bold text-lg font-mono text-orange-500">{stat.podiums.third}</td>
+                                        <td className="p-3 text-center font-mono text-slate-600 dark:text-slate-300">
+                                            {stat.tournamentsPlayed === 0
+                                                ? '—'
+                                                : `${((stat.podiums.first * 3 + stat.podiums.second * 2 + stat.podiums.third * 1) / (stat.tournamentsPlayed)).toFixed(2)}`}
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
