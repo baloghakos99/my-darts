@@ -817,9 +817,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
           id: activeMatch.id,
           date: activeMatch.date,
           mode: activeMatch.mode,
-          cricketMode: activeMatch.cricketMode,
-          tournamentId: activeMatch.tournamentId,
-          tournamentMatchId: activeMatch.tournamentMatchId,
+          ...(activeMatch.cricketMode != null && { cricketMode: activeMatch.cricketMode }),
+          ...(activeMatch.tournamentId != null && { tournamentId: activeMatch.tournamentId }),
+          ...(activeMatch.tournamentMatchId != null && { tournamentMatchId: activeMatch.tournamentMatchId }),
           playerIds: activeMatch.players.map(p => p.playerId),
           winnerId: activeMatch.winnerId || '',
           winnerName: matchPlayerProfiles.find(p => p.id === activeMatch.winnerId)?.username || 'Unknown',
@@ -832,6 +832,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
           ),
           history: fullHistory,
         };
+
+        console.log(summary)
 
         await addDoc(collection(db, 'matches'), summary);
     } catch (e) {
