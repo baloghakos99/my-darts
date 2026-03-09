@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useGame } from '../context/GameContext';
-import { GameMode, MatchSummary, Turn } from '../types';
+import { GameMode, MatchSummary, Turn, TournamentFormat, TournamentStage } from '../types';
 import { Button } from './Button';
 import { Trophy, Play, CheckCircle2, Calendar, Trash2, Crown } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
@@ -44,7 +44,7 @@ const computeX01TurnAveragesForSummary = (summary: MatchSummary, playerId: strin
 };
 
 export const TournamentScreen: React.FC = () => {
-  const { activeTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, quitTournament, matchHistory } = useGame();
+  const { activeTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, startCupKnockoutStage, quitTournament, matchHistory } = useGame();
   const [participantProfiles, setParticipantProfiles] = useState<any[]>([]);
 
   useEffect(() => {
@@ -65,6 +65,10 @@ export const TournamentScreen: React.FC = () => {
   }, [activeTournament]);
 
   if (!activeTournament) return null;
+
+  const format: TournamentFormat = activeTournament.format ?? 'league';
+  const tournamentStage: TournamentStage =
+    activeTournament.stage ?? (format === 'cup' ? 'groups' : 'league');
 
   const getPlayerName = (id: string) => {
     return participantProfiles.find(p => p.id === id)?.username || 'Unknown';
@@ -123,42 +127,22 @@ export const TournamentScreen: React.FC = () => {
     };
   });
 
-  const topWins = statsUnsorted.length > 0 ? Math.max(...statsUnsorted.map(s => s.wins)) : 0;
-
   const stats = [...statsUnsorted].sort((a, b) => {
-    // 1) More points (wins) first
+    // 1) More wins first
     if (b.wins !== a.wins) return b.wins - a.wins;
-
-    // 2) If tied on points
-    if (a.wins === topWins) {
-      // Tie for first place: use games played only; tiebreaker playoff will be offered
-      return a.matchesPlayed - b.matchesPlayed;
-    }
-
-    // Tie for 2nd/3rd (or lower): use head-to-head, then games played
-    const headToHeadMatches = activeTournament.matches.filter(
-      m =>
-        m.status === 'finished' &&
-        ((m.player1Id === a.playerId && m.player2Id === b.playerId) ||
-          (m.player1Id === b.playerId && m.player2Id === a.playerId))
-    );
-
-    const aHeadWins = headToHeadMatches.filter(m => m.winnerId === a.playerId).length;
-    const bHeadWins = headToHeadMatches.filter(m => m.winnerId === b.playerId).length;
-
-    if (aHeadWins !== bHeadWins) {
-      return bHeadWins - aHeadWins;
-    }
-
-    if (a.matchesPlayed !== b.matchesPlayed) {
-      return a.matchesPlayed - b.matchesPlayed;
-    }
-
+    // 2) Fewer games played
+    if (a.matchesPlayed !== b.matchesPlayed) return a.matchesPlayed - b.matchesPlayed;
+    // 3) Higher 12-dart average in the tournament
+    const aAvg12 = a.tournamentAvg12 ?? -Infinity;
+    const bAvg12 = b.tournamentAvg12 ?? -Infinity;
+    if (aAvg12 !== bAvg12) return bAvg12 - aAvg12;
     return 0;
   });
 
-  const upcomingMatches = activeTournament.matches.filter(m => m.status !== 'finished');
-  const finishedMatches = activeTournament.matches.filter(m => m.status === 'finished');
+  const allMatches = activeTournament.matches ?? [];
+
+  const upcomingMatches = allMatches.filter(m => m.status !== 'finished');
+  const finishedMatches = allMatches.filter(m => m.status === 'finished');
 
   // Recommend next match to play:
   // - Prefer players who have played fewer games overall
@@ -217,6 +201,87 @@ export const TournamentScreen: React.FC = () => {
 
   const tieBreakerPlayers = isTieBreakerNeeded() ? stats.filter(s => s.wins === stats[0].wins) : [];
 
+  // Cup-specific group/knockout views
+  const groups = activeTournament.groups ?? [];
+  const groupMatches = allMatches.filter((m) => (m.stage ?? 'group') === 'group');
+  const knockoutAndFinalMatches = allMatches.filter(
+    (m) => m.stage === 'knockout' || m.stage === 'final' || m.stage === 'bronze'
+  );
+
+  const allGroupMatchesFinished =
+    format === 'cup' &&
+    groupMatches.length > 0 &&
+    groupMatches.every((m) => m.status === 'finished');
+
+  const hasKnockoutMatches = knockoutAndFinalMatches.length > 0;
+  const upcomingKnockoutMatches = knockoutAndFinalMatches.filter(
+    (m) => m.status !== 'finished'
+  );
+
+  const knockoutRounds: { round: number; matches: typeof knockoutAndFinalMatches }[] = (() => {
+    if (!hasKnockoutMatches) return [];
+    const byRound: Record<number, typeof knockoutAndFinalMatches> = {};
+    knockoutAndFinalMatches.forEach((m) => {
+      const r = m.round ?? 1;
+      if (!byRound[r]) byRound[r] = [];
+      byRound[r].push(m);
+    });
+    return Object.entries(byRound)
+      .map(([round, matches]) => ({ round: Number(round), matches }))
+      .sort((a, b) => a.round - b.round);
+  })();
+
+  const cupPodium = useMemo(() => {
+    const getName = (id: string) => participantProfiles.find((p) => p.id === id)?.username || 'Unknown';
+    if (format !== 'cup' || !hasKnockoutMatches) return null;
+    const finalMatch = allMatches.find((m) => m.stage === 'final');
+    const bronzeMatch = allMatches.find((m) => m.stage === 'bronze');
+    if (!finalMatch || finalMatch.status !== 'finished' || !finalMatch.winnerId) return null;
+    const firstId = finalMatch.winnerId;
+    const secondId = finalMatch.player1Id === firstId ? finalMatch.player2Id : finalMatch.player1Id;
+    const thirdId =
+      bronzeMatch && bronzeMatch.status === 'finished' && bronzeMatch.winnerId
+        ? bronzeMatch.winnerId
+        : null;
+    return [
+      { place: 1, playerId: firstId, name: getName(firstId) },
+      { place: 2, playerId: secondId, name: getName(secondId) },
+      ...(thirdId ? [{ place: 3, playerId: thirdId, name: getName(thirdId) }] : []),
+    ];
+  }, [format, hasKnockoutMatches, allMatches, participantProfiles]);
+
+  const cupComplete = format === 'cup' && hasKnockoutMatches && upcomingMatches.length === 0;
+
+  const cupFinalStandings = useMemo(() => {
+    if (!cupComplete || format !== 'cup') return null;
+    const finalMatch = allMatches.find((m) => m.stage === 'final');
+    const bronzeMatch = allMatches.find((m) => m.stage === 'bronze');
+    if (!finalMatch || finalMatch.status !== 'finished' || !finalMatch.winnerId) return null;
+    const firstId = finalMatch.winnerId;
+    const secondId = finalMatch.player1Id === firstId ? finalMatch.player2Id : finalMatch.player1Id;
+    const thirdId =
+      bronzeMatch?.status === 'finished' && bronzeMatch.winnerId ? bronzeMatch.winnerId : null;
+    const fourthId =
+      bronzeMatch?.status === 'finished' && bronzeMatch.winnerId
+        ? (bronzeMatch.player1Id === bronzeMatch.winnerId ? bronzeMatch.player2Id : bronzeMatch.player1Id)
+        : null;
+    const top4Ids = [firstId, secondId, ...(thirdId ? [thirdId] : []), ...(fourthId ? [fourthId] : [])].filter(Boolean);
+    const seen = new Set(top4Ids);
+    const rest = statsUnsorted
+      .filter((s) => !seen.has(s.playerId))
+      .sort((a, b) => {
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        if (a.matchesPlayed !== b.matchesPlayed) return a.matchesPlayed - b.matchesPlayed;
+        const aAvg12 = a.tournamentAvg12 ?? -Infinity;
+        const bAvg12 = b.tournamentAvg12 ?? -Infinity;
+        if (aAvg12 !== bAvg12) return bAvg12 - aAvg12;
+        return 0;
+      });
+    const statById = new Map(statsUnsorted.map((s) => [s.playerId, s]));
+    const head = top4Ids.map((id) => statById.get(id)).filter((s): s is NonNullable<typeof s> => !!s);
+    return [...head, ...rest];
+  }, [cupComplete, format, allMatches, statsUnsorted]);
+
   return (
     <div className="max-w-4xl mx-auto p-4 space-y-6 pb-20">
       <div className="flex items-center justify-between">
@@ -224,59 +289,148 @@ export const TournamentScreen: React.FC = () => {
             <h1 className="text-2xl font-bold text-green-800 dark:text-green-400 font-[Roboto_Slab] flex items-center gap-2">
                 <Trophy className="text-yellow-500" /> Tournament
             </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 uppercase tracking-wider font-bold">{activeTournament.mode} Mode</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 uppercase tracking-wider font-bold">
+              {activeTournament.mode} Mode · {format === 'cup' ? 'Cup (groups + knockout)' : 'League'}
+            </p>
         </div>
         <button onClick={quitTournament} className="text-xs text-red-400 hover:text-red-600 underline">
             Abandon Tournament
         </button>
       </div>
 
-      {/* Standings Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
-        <div className="bg-slate-50 dark:bg-slate-800 p-3 border-b border-slate-100 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 text-sm uppercase sticky top-0 z-20">
-            Standings
+      {/* Standings */}
+      {format === 'league' ? (
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
+          <div className="bg-slate-50 dark:bg-slate-800 p-3 border-b border-slate-100 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 text-sm uppercase sticky top-0 z-20">
+              Standings
+          </div>
+          <div className="overflow-x-auto max-h-80 sm:max-h-none">
+            <table className="w-full min-w-[520px] text-sm">
+                <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0 z-10">
+                    <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-50 dark:border-slate-800">
+                        <th className="p-3 text-left">Rank</th>
+                        <th className="p-3 text-left">Player</th>
+                        <th className="p-3 text-center">Played</th>
+                        <th className="p-3 text-center text-green-600">Wins</th>
+                        <th className="p-3 text-center">9-dart avg</th>
+                        <th className="p-3 text-center">12-dart avg</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {stats.map((stat, idx) => (
+                        <tr key={stat.playerId} className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                            <td className="p-3 font-mono text-slate-400 dark:text-slate-500 w-12">#{idx + 1}</td>
+                            <td className="p-3 font-medium flex items-center gap-2 text-slate-900 dark:text-slate-100">
+                               {idx === 0 && stat.wins > 0 && <Crown size={14} className="text-yellow-500" />} 
+                               {stat.name} 
+                            </td>
+                            <td className="p-3 text-center text-slate-500 dark:text-slate-400">{stat.matchesPlayed}</td>
+                            <td className="p-3 text-center font-bold text-green-700 dark:text-green-400 text-lg">{stat.wins}</td>
+                            <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
+                              {stat.tournamentAvg9 != null ? stat.tournamentAvg9.toFixed(1) : '—'}
+                            </td>
+                            <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
+                              {stat.tournamentAvg12 != null ? stat.tournamentAvg12.toFixed(1) : '—'}
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+          </div>
         </div>
-        <div className="overflow-x-auto max-h-80 sm:max-h-none">
-          <table className="w-full min-w-[520px] text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0 z-10">
-                  <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-50 dark:border-slate-800">
-                      <th className="p-3 text-left">Rank</th>
-                      <th className="p-3 text-left">Player</th>
-                      <th className="p-3 text-center">Played</th>
-                      <th className="p-3 text-center text-green-600">Wins</th>
-                      <th className="p-3 text-center">9-dart avg</th>
-                      <th className="p-3 text-center">12-dart avg</th>
-                  </tr>
-              </thead>
-              <tbody>
-                  {stats.map((stat, idx) => (
-                      <tr key={stat.playerId} className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                          <td className="p-3 font-mono text-slate-400 dark:text-slate-500 w-12">#{idx + 1}</td>
-                          <td className="p-3 font-medium flex items-center gap-2 text-slate-900 dark:text-slate-100">
-                             {idx === 0 && stat.wins > 0 && <Crown size={14} className="text-yellow-500" />} 
-                             {stat.name} 
-                          </td>
-                          <td className="p-3 text-center text-slate-500 dark:text-slate-400">{stat.matchesPlayed}</td>
-                          <td className="p-3 text-center font-bold text-green-700 dark:text-green-400 text-lg">{stat.wins}</td>
-                          <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
-                            {stat.tournamentAvg9 != null ? stat.tournamentAvg9.toFixed(1) : '—'}
-                          </td>
-                          <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
-                            {stat.tournamentAvg12 != null ? stat.tournamentAvg12.toFixed(1) : '—'}
-                          </td>
+      ) : (
+        // Cup group stage: standings per group
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
+              Group Standings
+            </h2>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            {groups.map((group) => {
+              const groupPlayerIds = group.playerIds;
+              const groupFinishedMatches = groupMatches.filter(
+                (m) => m.groupId === group.id && m.status === 'finished'
+              );
+
+              const groupStats = groupPlayerIds.map((pid) => {
+                const wins = groupFinishedMatches.filter((m) => m.winnerId === pid).length;
+                const matchesPlayed = groupFinishedMatches.filter(
+                  (m) =>
+                    (m.player1Id === pid || m.player2Id === pid) &&
+                    m.status === 'finished'
+                ).length;
+                const globalStat = statsUnsorted.find((s) => s.playerId === pid);
+                return {
+                  playerId: pid,
+                  name: getPlayerName(pid),
+                  wins,
+                  matchesPlayed,
+                  tournamentAvg9: globalStat?.tournamentAvg9 ?? null,
+                  tournamentAvg12: globalStat?.tournamentAvg12 ?? null,
+                };
+              }).sort((a, b) => {
+                if (b.wins !== a.wins) return b.wins - a.wins;
+                return a.matchesPlayed - b.matchesPlayed;
+              });
+
+              return (
+                <div
+                  key={group.id}
+                  className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden"
+                >
+                  <div className="bg-slate-50 dark:bg-slate-800 px-3 py-2 border-b border-slate-100 dark:border-slate-700 text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
+                    {group.name}
+                  </div>
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-50 dark:border-slate-800">
+                        <th className="p-2 text-left">#</th>
+                        <th className="p-2 text-left">Player</th>
+                        <th className="p-2 text-center">P</th>
+                        <th className="p-2 text-center">W</th>
+                        <th className="p-2 text-center">9-dart</th>
+                        <th className="p-2 text-center">12-dart</th>
                       </tr>
-                  ))}
-              </tbody>
-          </table>
+                    </thead>
+                    <tbody>
+                      {groupStats.map((s, idx) => (
+                        <tr key={s.playerId} className="border-b border-slate-50 dark:border-slate-800 last:border-0">
+                          <td className="p-2 text-center font-mono text-slate-400 dark:text-slate-500">
+                            #{idx + 1}
+                          </td>
+                          <td className="p-2 text-slate-800 dark:text-slate-100">{s.name}</td>
+                          <td className="p-2 text-center text-slate-500 dark:text-slate-400">
+                            {s.matchesPlayed}
+                          </td>
+                          <td className="p-2 text-center font-bold text-green-700 dark:text-green-400">
+                            {s.wins}
+                          </td>
+                          <td className="p-2 text-center font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                            {s.tournamentAvg9 != null ? s.tournamentAvg9.toFixed(1) : '—'}
+                          </td>
+                          <td className="p-2 text-center font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                            {s.tournamentAvg12 != null ? s.tournamentAvg12.toFixed(1) : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Upcoming Games */}
       <div className="space-y-2">
           <h3 className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2 text-sm uppercase">
               <Calendar size={16} /> Upcoming Matches
           </h3>
-          {upcomingMatches.length === 0 && isTieBreakerNeeded() && (
+
+          {/* League-specific tie-breaker */}
+          {format === 'league' && upcomingMatches.length === 0 && isTieBreakerNeeded() && (
               <div className="p-8 text-center bg-yellow-50 dark:bg-yellow-900/20 rounded-xl border border-yellow-200 dark:border-yellow-800 text-yellow-800 dark:text-yellow-400">
                   <h3 className="font-bold text-lg mb-1">Tie-Breaker!</h3>
                   <p className="text-sm mb-4">
@@ -287,46 +441,252 @@ export const TournamentScreen: React.FC = () => {
                   </Button>
               </div>
           )}
-          {upcomingMatches.length === 0 && !isTieBreakerNeeded() && (
+
+          {/* Cup: prompt to create knockout bracket once groups are done */}
+          {format === 'cup' && tournamentStage === 'groups' && allGroupMatchesFinished && !hasKnockoutMatches && (
+            <div className="p-8 text-center bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-100 dark:border-blue-800 text-blue-800 dark:text-blue-300">
+              <h3 className="font-bold text-lg mb-1">Groups Complete</h3>
+              <p className="text-sm mb-4">
+                All group matches are finished. Generate the knockout bracket to continue.
+              </p>
+              <Button onClick={startCupKnockoutStage}>Generate Knockout Bracket</Button>
+            </div>
+          )}
+
+          {/* Tournament completion banner (no upcoming matches at all) */}
+          {upcomingMatches.length === 0 && format === 'league' && !isTieBreakerNeeded() && (
               <div className="p-8 text-center bg-green-50 dark:bg-green-900/20 rounded-xl border border-green-100 dark:border-green-800 text-green-800 dark:text-green-400">
                   <h3 className="font-bold text-lg mb-1">Tournament Complete!</h3>
                   <p className="text-sm mb-4">The winner is {stats.length > 0 ? stats[0].name : 'N/A'}</p>
                   <Button onClick={finishAndSaveTournament}>Finish & Save Tournament</Button>
               </div>
           )}
-          <div className="grid gap-3 md:grid-cols-2">
-            {upcomingMatches.map(match => {
-                const p1Name = getPlayerName(match.player1Id);
-                const p2Name = getPlayerName(match.player2Id);
-                const isRecommended = match.id === recommendedMatchId;
-                return (
-                    <div
-                      key={match.id}
-                      className={`bg-white dark:bg-slate-900 p-4 rounded-lg border shadow-sm flex justify-between items-center ${
-                        isRecommended
-                          ? 'border-green-500 ring-2 ring-green-300'
-                          : 'border-slate-200 dark:border-slate-700'
-                      }`}
-                    >
-                        <div className="flex flex-col gap-1">
-                          <div className="flex items-center gap-3 text-slate-800 dark:text-slate-200 font-medium">
-                              <span>{p1Name}</span>
-                              <span className="text-slate-300 dark:text-slate-600 text-xs font-bold">VS</span>
-                              <span>{p2Name}</span>
-                          </div>
-                          {isRecommended && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-green-50 text-green-700 border border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-700">
-                              Recommended next
-                            </span>
-                          )}
-                        </div>
-                        <Button size="sm" onClick={() => startTournamentMatch(match.id)}>
-                            Play <Play size={14} className="ml-1" />
-                        </Button>
+          {cupComplete && cupPodium && cupPodium.length >= 2 && (
+            <div className="mb-6">
+              <h4 className="text-sm font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-4 text-center">
+                Podium
+              </h4>
+              <div className="flex items-end justify-center gap-2 sm:gap-4 max-w-md mx-auto">
+                {cupPodium.find((p) => p.place === 2) && (
+                  <div className="flex-1 flex flex-col items-center order-1">
+                    <div className="w-full bg-slate-200 dark:bg-slate-600 rounded-t-lg py-4 px-2 min-h-[72px] flex flex-col items-center justify-end">
+                      <span className="text-2xl mb-1" aria-hidden>🥈</span>
+                      <span className="font-bold text-slate-800 dark:text-slate-100 text-sm truncate w-full text-center">
+                        {cupPodium.find((p) => p.place === 2)!.name}
+                      </span>
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase">2nd</span>
                     </div>
-                );
-            })}
-          </div>
+                    <div className="w-full h-2 bg-slate-300 dark:bg-slate-500 rounded-b-lg" />
+                  </div>
+                )}
+                {cupPodium.find((p) => p.place === 1) && (
+                  <div className="flex-1 flex flex-col items-center order-2">
+                    <div className="w-full bg-amber-100 dark:bg-amber-900/40 rounded-t-lg py-6 px-2 min-h-[88px] flex flex-col items-center justify-end border-2 border-amber-400 dark:border-amber-600">
+                      <span className="text-3xl mb-1" aria-hidden>🥇</span>
+                      <span className="font-bold text-slate-800 dark:text-slate-100 text-sm truncate w-full text-center">
+                        {cupPodium.find((p) => p.place === 1)!.name}
+                      </span>
+                      <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 uppercase">1st</span>
+                    </div>
+                    <div className="w-full h-3 bg-amber-200 dark:bg-amber-800/50 rounded-b-lg" />
+                  </div>
+                )}
+                {cupPodium.find((p) => p.place === 3) && (
+                  <div className="flex-1 flex flex-col items-center order-3">
+                    <div className="w-full bg-orange-100 dark:bg-orange-900/30 rounded-t-lg py-3 px-2 min-h-[56px] flex flex-col items-center justify-end">
+                      <span className="text-xl mb-1" aria-hidden>🥉</span>
+                      <span className="font-bold text-slate-800 dark:text-slate-100 text-sm truncate w-full text-center">
+                        {cupPodium.find((p) => p.place === 3)!.name}
+                      </span>
+                      <span className="text-[10px] font-semibold text-orange-700 dark:text-orange-400 uppercase">3rd</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-orange-200 dark:bg-orange-800/40 rounded-b-lg" />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+          {upcomingMatches.length === 0 && format === 'cup' && hasKnockoutMatches && (
+              <div className="p-8 text-center bg-green-50 dark:bg-green-900/20 rounded-xl border border-green-100 dark:border-green-800 text-green-800 dark:text-green-400">
+                  <h3 className="font-bold text-lg mb-1">Cup Complete!</h3>
+                  <p className="text-sm mb-4">Use \"Finish & Save Tournament\" to store final standings.</p>
+                  <Button onClick={finishAndSaveTournament}>Finish & Save Tournament</Button>
+              </div>
+          )}
+          {cupComplete && (cupFinalStandings?.length ?? 0) > 0 && (
+            <div className="mt-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
+              <div className="bg-slate-50 dark:bg-slate-800 p-3 border-b border-slate-100 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 text-sm uppercase sticky top-0 z-10">
+                Final Standings
+              </div>
+              <div className="overflow-x-auto max-h-80 sm:max-h-none">
+                <table className="w-full min-w-[520px] text-sm">
+                  <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0 z-10">
+                    <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-50 dark:border-slate-800">
+                      <th className="p-3 text-left">Rank</th>
+                      <th className="p-3 text-left">Player</th>
+                      <th className="p-3 text-center">Played</th>
+                      <th className="p-3 text-center text-green-600">Wins</th>
+                      <th className="p-3 text-center">9-dart avg</th>
+                      <th className="p-3 text-center">12-dart avg</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(cupFinalStandings ?? []).map((stat, idx) => (
+                      <tr
+                        key={stat.playerId}
+                        className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                      >
+                        <td className="p-3 font-mono text-slate-400 dark:text-slate-500 w-12">
+                          #{idx + 1}
+                        </td>
+                        <td className="p-3 font-medium flex items-center gap-2 text-slate-900 dark:text-slate-100">
+                          {stat.name}
+                        </td>
+                        <td className="p-3 text-center text-slate-500 dark:text-slate-400">
+                          {stat.matchesPlayed}
+                        </td>
+                        <td className="p-3 text-center font-bold text-green-700 dark:text-green-400 text-lg">
+                          {stat.wins}
+                        </td>
+                        <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
+                          {stat.tournamentAvg9 != null ? stat.tournamentAvg9.toFixed(1) : '—'}
+                        </td>
+                        <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
+                          {stat.tournamentAvg12 != null ? stat.tournamentAvg12.toFixed(1) : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Cup knockout bracket graph */}
+          {format === 'cup' && hasKnockoutMatches && upcomingKnockoutMatches.length > 0 && (
+            <div className="space-y-3 mb-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Knockout Bracket
+              </h4>
+              <div className="overflow-x-auto">
+                <div className="flex gap-6 min-w-[320px]">
+                  {knockoutRounds.map(({ round, matches }) => (
+                    <div key={round} className="flex-1 space-y-3">
+                      <div className="text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">
+                        {matches.some((m) => m.stage === 'final')
+                          ? 'Final'
+                          : matches.some((m) => m.stage === 'bronze')
+                          ? 'Bronze'
+                          : round === 1 && matches.length > 2
+                          ? 'Quarter-finals'
+                          : round === 1 && matches.length === 2
+                          ? 'Semi-finals'
+                          : `Round ${round}`}
+                      </div>
+                      <div className="space-y-3">
+                        {matches.map((m) => {
+                          const p1 = getPlayerName(m.player1Id);
+                          const p2 = getPlayerName(m.player2Id);
+                          const isUpcoming = m.status !== 'finished';
+                          const stageLabel =
+                            m.stage === 'final'
+                              ? 'Final'
+                              : m.stage === 'bronze'
+                              ? 'Bronze'
+                              : undefined;
+                          return (
+                            <div
+                              key={m.id}
+                              className={`relative px-3 py-2 rounded-lg border text-xs bg-slate-50 dark:bg-slate-900 ${
+                                isUpcoming
+                                  ? 'border-green-300 dark:border-green-700'
+                                  : 'border-slate-200 dark:border-slate-700 opacity-70'
+                              }`}
+                            >
+                              {stageLabel && (
+                                <div className="absolute -top-2 left-2 px-1.5 py-0.5 rounded-full bg-slate-800 text-[9px] font-semibold text-slate-100 shadow-sm">
+                                  {stageLabel}
+                                </div>
+                              )}
+                              <div className="flex justify-between items-center mt-1">
+                                <span
+                                  className={
+                                    m.winnerId === m.player1Id
+                                      ? 'font-semibold text-green-700 dark:text-green-400'
+                                      : 'text-slate-700 dark:text-slate-200'
+                                  }
+                                >
+                                  {p1}
+                                </span>
+                                <span className="mx-1 text-[10px] text-slate-400 dark:text-slate-500">
+                                  vs
+                                </span>
+                                <span
+                                  className={
+                                    m.winnerId === m.player2Id
+                                      ? 'font-semibold text-green-700 dark:text-green-400'
+                                      : 'text-slate-700 dark:text-slate-200'
+                                  }
+                                >
+                                  {p2}
+                                </span>
+                              </div>
+                              {isUpcoming && (
+                                <div className="mt-2 flex items-center justify-between gap-2">
+                                  <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                                    Upcoming
+                                  </span>
+                                  <Button size="sm" onClick={() => startTournamentMatch(m.id)}>
+                                    Play <Play size={12} className="ml-1" />
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {(format === 'league' || (format === 'cup' && tournamentStage === 'groups')) && (
+            <div className="grid gap-3 md:grid-cols-2">
+              {upcomingMatches.map(match => {
+                  const p1Name = getPlayerName(match.player1Id);
+                  const p2Name = getPlayerName(match.player2Id);
+                  const isRecommended = match.id === recommendedMatchId;
+                  return (
+                      <div
+                        key={match.id}
+                        className={`bg-white dark:bg-slate-900 p-4 rounded-lg border shadow-sm flex justify-between items-center ${
+                          isRecommended
+                            ? 'border-green-500 ring-2 ring-green-300'
+                            : 'border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                          <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-3 text-slate-800 dark:text-slate-200 font-medium">
+                                <span>{p1Name}</span>
+                                <span className="text-slate-300 dark:text-slate-600 text-xs font-bold">VS</span>
+                                <span>{p2Name}</span>
+                            </div>
+                            {isRecommended && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-green-50 text-green-700 border border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-700">
+                                Recommended next
+                              </span>
+                            )}
+                          </div>
+                          <Button size="sm" onClick={() => startTournamentMatch(match.id)}>
+                              Play <Play size={14} className="ml-1" />
+                          </Button>
+                      </div>
+                  );
+              })}
+            </div>
+          )}
       </div>
 
       {/* Finished Games */}

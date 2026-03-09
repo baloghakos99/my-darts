@@ -8,6 +8,12 @@ export enum GameMode {
 export type CheckoutMode = 'Any' | 'Double';
 export type CricketMode = 'Standard' | 'CutThroat';
 
+// Tournament formats and stages
+export type TournamentFormat = 'league' | 'cup';
+
+// High-level tournament lifecycle stage
+export type TournamentStage = 'league' | 'groups' | 'knockout' | 'completed';
+
 export interface Player {
   id: string;
   name: string;
@@ -94,6 +100,12 @@ export interface TournamentMatch {
   player2Id: string;
   status: 'pending' | 'active' | 'finished';
   winnerId: string | null;
+
+  // Optional metadata for advanced formats (cup)
+  // For legacy league tournaments these fields are typically undefined.
+  stage?: 'league' | 'group' | 'knockout' | 'bronze' | 'final';
+  groupId?: string;
+  round?: number;
 }
 
 export interface Tournament {
@@ -107,6 +119,28 @@ export interface Tournament {
   matches: TournamentMatch[];
   dateCreated: string;
   dateFinished?: string;
+  /**
+   * Optional tournament format and stage.
+   * Legacy tournaments without these fields are treated as a simple league.
+   */
+  format?: TournamentFormat;
+  stage?: TournamentStage;
+
+  /**
+   * Cup-specific configuration and grouping metadata.
+   * Only present when format === 'cup'.
+   */
+  cupConfig?: {
+    groupCount: number;
+    playersPerGroup: number;
+    advancingPerGroup: number;
+  };
+  groups?: {
+    id: string;
+    name: string;
+    playerIds: string[];
+  }[];
+
   standings?: {
     playerId: string;
     name: string;

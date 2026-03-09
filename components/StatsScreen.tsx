@@ -959,8 +959,17 @@ export const StatsScreen: React.FC = () => {
                                             <div className="flex items-center gap-3">
                                                 <Trophy size={16} className="text-yellow-500 shrink-0" />
                                                 <div className="text-left">
-                                                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{t.mode} · {t.playerIds.length} players</p>
-                                                    <p className="text-xs text-slate-400 dark:text-slate-500">{date}</p>
+                                                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                                                      {t.mode} · {t.playerIds.length} players
+                                                    </p>
+                                                    <p className="text-xs text-slate-400 dark:text-slate-500">
+                                                      {date}
+                                                      {t.format && (
+                                                        <span className="ml-2 inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                                          {t.format === 'cup' ? 'Cup' : 'League'}
+                                                        </span>
+                                                      )}
+                                                    </p>
                                                 </div>
                                             </div>
                                             <div className="flex items-center gap-3">

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid'; 
-import { GameMode, Hit, Match, MatchSummary, PlayerScore, Tournament, TournamentMatch, Turn, CheckoutMode, CricketMode } from '../types'; // Make sure Turn in types.ts includes turnStartPlayers
+import { GameMode, Hit, Match, MatchSummary, PlayerScore, Tournament, TournamentMatch, Turn, CheckoutMode, CricketMode, TournamentFormat, TournamentStage } from '../types'; // Make sure Turn in types.ts includes turnStartPlayers
 import { useAuth } from './AuthContext'; // Import useAuth
 import { calculateX01Remaining, checkX01Bust, processCricketHit, CRICKET_NUMBERS } from '../utils/scoring';
 
@@ -29,10 +29,18 @@ interface GameContextType {
   tournamentHistory: Tournament[];
   
   startMatch: (players: any[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => void;
-  createTournament: (players: any[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => void;
+  createTournament: (
+    players: any[],
+    mode: GameMode,
+    checkoutMode: CheckoutMode,
+    cricketMode: CricketMode,
+    format?: TournamentFormat,
+    cupConfig?: { groupCount: number; playersPerGroup: number; advancingPerGroup: number }
+  ) => void;
   startTournamentMatch: (matchId: string) => void;
   finishAndSaveTournament: () => void;
   generateTiebreakerMatches: (playerIds: string[]) => void;
+  startCupKnockoutStage: () => void;
   quitTournament: () => void;
   
   addHit: (hit: Hit) => void;
@@ -66,6 +74,15 @@ interface GameContextType {
   setSetupCricketMode: (mode: CricketMode) => void;
   setupIsTournament: boolean;
   setSetupIsTournament: (v: boolean) => void;
+
+  setupTournamentFormat: TournamentFormat;
+  setSetupTournamentFormat: (format: TournamentFormat) => void;
+  setupCupGroupCount: number;
+  setSetupCupGroupCount: React.Dispatch<React.SetStateAction<number>>;
+  setupCupPlayersPerGroup: number;
+  setSetupCupPlayersPerGroup: React.Dispatch<React.SetStateAction<number>>;
+  setupCupAdvancingPerGroup: number;
+  setSetupCupAdvancingPerGroup: React.Dispatch<React.SetStateAction<number>>;
 }
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -108,6 +125,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   const [setupCheckoutMode, setSetupCheckoutMode] = useState<CheckoutMode>('Double');
   const [setupCricketMode, setSetupCricketMode] = useState<CricketMode>('CutThroat');
   const [setupIsTournament, setSetupIsTournament] = useState(false);
+  const [setupTournamentFormat, setSetupTournamentFormat] = useState<TournamentFormat>('league');
+  const [setupCupGroupCount, setSetupCupGroupCount] = useState<number>(2);
+  const [setupCupPlayersPerGroup, setSetupCupPlayersPerGroup] = useState<number>(2);
+  const [setupCupAdvancingPerGroup, setSetupCupAdvancingPerGroup] = useState<number>(2);
 
   // --- Firebase Listeners (Real-time Sync) ---
 
@@ -131,7 +152,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         .map((s, index) => {
           if (s === null) {
             // For guests, find their original data from the match object
-            const guestPlayer = activeMatch.players.find(p => p.playerId === playerIds[index]);
+            const guestPlayer = activeMatch.players.find(p => p.playerId === playerIds[index]) as any;
             // The username was stored on the initial player object, not in the ID.
             return { id: playerIds[index], username: guestPlayer?.username || 'Guest', isGuest: true };
           }
@@ -304,7 +325,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   const rematchReversed = () => {
     if (!activeMatch) return;
     const players = [...activeMatch.players].reverse(); // This will not work as expected if guests are involved, simple reversal of IDs is better
-    const playerIds = activeMatch.players.map(p => ({id: p.playerId, username: p.username})).reverse();
+    const playerIds = activeMatch.players.map(p => ({id: p.playerId, username: (p as any).username})).reverse();
     const mode = activeMatch.mode;
     const checkoutMode = activeMatch.checkoutMode;
     const cricketMode = activeMatch.cricketMode;
@@ -349,24 +370,116 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     });
   };
 
+  const isPowerOfTwo = (n: number) => n > 0 && (n & (n - 1)) === 0;
+
   // --- Game Logic (Tournaments) ---
 
-  const createTournament = async (players: any[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => {
-    const playerIds = players.map(p => p.id);
-    const matches: TournamentMatch[] = [];
-    for (let i = 0; i < playerIds.length; i++) {
-      for (let j = i + 1; j < playerIds.length; j++) {
-        matches.push({
-          id: generateId(),
-          player1Id: playerIds[i],
-          player2Id: playerIds[j],
-          status: 'pending',
-          winnerId: null
-        });
-      }
-    }
+  const createTournament = async (
+    players: any[],
+    mode: GameMode,
+    checkoutMode: CheckoutMode,
+    cricketMode: CricketMode,
+    format?: TournamentFormat,
+    cupConfig?: { groupCount: number; playersPerGroup: number; advancingPerGroup: number }
+  ) => {
+    const playerIds = players.map((p) => p.id);
+    const participants = players.map((p) => ({ id: p.id, name: p.username || p.email }));
 
-    const participants = players.map(p => ({ id: p.id, name: p.username || p.email }));
+    const resolvedFormat: TournamentFormat = format ?? setupTournamentFormat ?? 'league';
+
+    let matches: TournamentMatch[] = [];
+    let tournamentFormat: TournamentFormat | undefined = undefined;
+    let tournamentStage: TournamentStage | undefined = undefined;
+    let tournamentCupConfig: Tournament['cupConfig'] | undefined = undefined;
+    let tournamentGroups: Tournament['groups'] | undefined = undefined;
+
+    if (resolvedFormat === 'cup') {
+      const totalPlayers = players.length;
+      if (totalPlayers < 2) {
+        console.error('Cup tournaments require at least 2 players.');
+        return;
+      }
+
+      const groupCount =
+        cupConfig?.groupCount ??
+        (setupCupGroupCount > 0 ? Math.min(setupCupGroupCount, totalPlayers) : 2);
+      const advancingPerGroup =
+        cupConfig?.advancingPerGroup ?? (setupCupAdvancingPerGroup > 0 ? setupCupAdvancingPerGroup : 1);
+
+      const totalAdvancers = groupCount * advancingPerGroup;
+      if (!isPowerOfTwo(totalAdvancers)) {
+        console.error(
+          'Invalid cup configuration: total advancing players (groups * advancingPerGroup) must be a power of two.'
+        );
+        return;
+      }
+
+      // Shuffle players for fair random distribution into groups
+      const shuffledPlayers = [...players].sort(() => Math.random() - 0.5);
+
+      const groups: { id: string; name: string; playerIds: string[] }[] = Array.from(
+        { length: groupCount },
+        (_, index) => ({
+          id: `group_${index + 1}`,
+          name: `Group ${String.fromCharCode(65 + index)}`,
+          playerIds: [],
+        })
+      );
+
+      shuffledPlayers.forEach((p, index) => {
+        const groupIndex = index % groupCount;
+        groups[groupIndex].playerIds.push(p.id);
+      });
+
+      const inferredPlayersPerGroup = Math.ceil(totalPlayers / groupCount);
+
+      const groupMatches: TournamentMatch[] = [];
+      groups.forEach((group) => {
+        const ids = group.playerIds;
+        for (let i = 0; i < ids.length; i++) {
+          for (let j = i + 1; j < ids.length; j++) {
+            groupMatches.push({
+              id: generateId(),
+              player1Id: ids[i],
+              player2Id: ids[j],
+              status: 'pending',
+              winnerId: null,
+              stage: 'group',
+              groupId: group.id,
+              round: 0,
+            });
+          }
+        }
+      });
+
+      matches = groupMatches;
+      tournamentFormat = 'cup';
+      tournamentStage = 'groups';
+      tournamentCupConfig = {
+        groupCount,
+        playersPerGroup: cupConfig?.playersPerGroup ?? inferredPlayersPerGroup,
+        advancingPerGroup,
+      };
+      tournamentGroups = groups;
+    } else {
+      const leagueMatches: TournamentMatch[] = [];
+      for (let i = 0; i < playerIds.length; i++) {
+        for (let j = i + 1; j < playerIds.length; j++) {
+          leagueMatches.push({
+            id: generateId(),
+            player1Id: playerIds[i],
+            player2Id: playerIds[j],
+            status: 'pending',
+            winnerId: null,
+            stage: 'league',
+          });
+        }
+      }
+      matches = leagueMatches;
+      tournamentFormat = 'league';
+      tournamentStage = 'league';
+      tournamentCupConfig = undefined;
+    }
 
     const newTournament: Tournament = {
       id: generateId(),
@@ -377,7 +490,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       cricketMode,
       playerIds,
       participants,
-      matches
+      matches,
+      format: tournamentFormat,
+      stage: tournamentStage,
+      ...(tournamentCupConfig ? { cupConfig: tournamentCupConfig } : {}),
+      ...(tournamentGroups ? { groups: tournamentGroups } : {}),
     };
 
     try {
@@ -414,6 +531,102 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       } catch (e) {
         console.error("Error generating tiebreaker matches:", e);
       }
+    }
+  };
+
+  const startCupKnockoutStage = async () => {
+    if (!activeTournament) return;
+
+    const format: TournamentFormat = activeTournament.format ?? 'league';
+    const currentStage: TournamentStage =
+      activeTournament.stage ?? (format === 'cup' ? 'groups' : 'league');
+
+    if (format !== 'cup' || currentStage !== 'groups') return;
+
+    const groups = activeTournament.groups;
+    const cupConfig = activeTournament.cupConfig;
+    if (!groups || !cupConfig) return;
+
+    const allMatches = activeTournament.matches ?? [];
+    const groupMatches = allMatches.filter(
+      (m) => (m.stage ?? 'group') === 'group'
+    );
+
+    const hasUnfinishedGroupMatch = groupMatches.some(
+      (m) => m.status !== 'finished'
+    );
+    if (hasUnfinishedGroupMatch) {
+      window.alert('Finish all group matches before starting the knockout stage.');
+      return;
+    }
+
+    const advancers: string[] = [];
+
+    groups.forEach((group) => {
+      const playerIds = group.playerIds;
+      const finishedMatches = groupMatches.filter(
+        (m) => m.groupId === group.id && m.status === 'finished'
+      );
+
+      const perPlayer = playerIds.map((pid) => {
+        const wins = finishedMatches.filter((m) => m.winnerId === pid).length;
+        const matchesPlayed = finishedMatches.filter(
+          (m) =>
+            (m.player1Id === pid || m.player2Id === pid) &&
+            m.status === 'finished'
+        ).length;
+        return { playerId: pid, wins, matchesPlayed };
+      });
+
+      perPlayer.sort((a, b) => {
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        return a.matchesPlayed - b.matchesPlayed;
+      });
+
+      const toTake = Math.min(cupConfig.advancingPerGroup, perPlayer.length);
+      advancers.push(...perPlayer.slice(0, toTake).map((p) => p.playerId));
+    });
+
+    const totalAdvancers = advancers.length;
+    if (!isPowerOfTwo(totalAdvancers) || totalAdvancers < 2) {
+      window.alert(
+        'Cup configuration does not produce a valid knockout bracket. Total advancing players must be a power of two.'
+      );
+      return;
+    }
+
+    const seeds = [...advancers];
+    const pairs: { p1: string; p2: string }[] = [];
+    const half = totalAdvancers / 2;
+    for (let i = 0; i < half; i++) {
+      pairs.push({
+        p1: seeds[i],
+        p2: seeds[totalAdvancers - 1 - i],
+      });
+    }
+
+    const isFinalRound = totalAdvancers === 2;
+    const roundNumber = 1;
+
+    const knockoutMatches: TournamentMatch[] = pairs.map((pair) => ({
+      id: generateId(),
+      player1Id: pair.p1,
+      player2Id: pair.p2,
+      status: 'pending',
+      winnerId: null,
+      stage: isFinalRound ? 'final' : 'knockout',
+      round: roundNumber,
+    }));
+
+    const updatedMatches = [...allMatches, ...knockoutMatches];
+
+    try {
+      await updateDoc(doc(db, 'tournaments', activeTournament.id), {
+        matches: updatedMatches,
+        stage: 'knockout',
+      });
+    } catch (e) {
+      console.error('Error starting cup knockout stage:', e);
     }
   };
 
@@ -555,9 +768,78 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
               tournamentAvg12,
             };
           })
-          .sort((a, b) => b.wins - a.wins);
+          .sort((a, b) => {
+            // 1) More wins first
+            if (b.wins !== a.wins) return b.wins - a.wins;
+            // 2) Fewer games played
+            if (a.matchesPlayed !== b.matchesPlayed) return a.matchesPlayed - b.matchesPlayed;
+            // 3) Higher 12-dart average in the tournament
+            const aAvg12 = a.tournamentAvg12 ?? -Infinity;
+            const bAvg12 = b.tournamentAvg12 ?? -Infinity;
+            if (aAvg12 !== bAvg12) return bAvg12 - aAvg12;
+            return 0;
+          });
 
-        const finishedTournament = { ...activeTournament, dateFinished: new Date().toISOString(), status: 'finished' as const, standings: finalStats };
+        // For cup tournaments, prioritize knockout bracket outcome (final + bronze) for top 4.
+        let orderedStats = [...finalStats];
+        const tournamentFormat: TournamentFormat = activeTournament.format ?? 'league';
+
+        if (tournamentFormat === 'cup') {
+          const matches = activeTournament.matches ?? [];
+          const finalMatch = matches.find((m) => m.stage === 'final');
+          const bronzeMatch = matches.find((m) => m.stage === 'bronze');
+
+          const rankingIds: string[] = [];
+
+          if (finalMatch && finalMatch.winnerId) {
+            const winnerId = finalMatch.winnerId;
+            const loserId =
+              finalMatch.player1Id === winnerId ? finalMatch.player2Id : finalMatch.player1Id;
+            rankingIds.push(winnerId, loserId);
+          }
+
+          if (bronzeMatch && bronzeMatch.winnerId) {
+            const bronzeWinnerId = bronzeMatch.winnerId;
+            const bronzeLoserId =
+              bronzeMatch.player1Id === bronzeWinnerId ? bronzeMatch.player2Id : bronzeMatch.player1Id;
+            rankingIds.push(bronzeWinnerId, bronzeLoserId);
+          }
+
+          const seen = new Set<string>();
+          const uniqueHead: string[] = [];
+          rankingIds.forEach((id) => {
+            if (id && !seen.has(id)) {
+              seen.add(id);
+              uniqueHead.push(id);
+            }
+          });
+
+          if (uniqueHead.length > 0) {
+            const statById = new Map(orderedStats.map((s) => [s.playerId, s]));
+            const headStats = uniqueHead
+              .map((id) => statById.get(id))
+              .filter((s): s is NonNullable<typeof s> => !!s);
+            const tailStats = orderedStats
+              .filter((s) => !seen.has(s.playerId))
+              .sort((a, b) => {
+                if (b.wins !== a.wins) return b.wins - a.wins;
+                if (a.matchesPlayed !== b.matchesPlayed) return a.matchesPlayed - b.matchesPlayed;
+                const aAvg12 = a.tournamentAvg12 ?? -Infinity;
+                const bAvg12 = b.tournamentAvg12 ?? -Infinity;
+                if (aAvg12 !== bAvg12) return bAvg12 - aAvg12;
+                return 0;
+              });
+            orderedStats = [...headStats, ...tailStats];
+          }
+        }
+
+        const finishedTournament = {
+          ...activeTournament,
+          dateFinished: new Date().toISOString(),
+          status: 'finished' as const,
+          stage: 'completed' as TournamentStage,
+          standings: orderedStats,
+        };
         
         // Save to Firestore
         await setDoc(doc(db, 'tournaments', finishedTournament.id), finishedTournament);
@@ -795,6 +1077,93 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     });
   };
 
+  const generateNextKnockoutRoundIfNeeded = (
+    currentMatches: TournamentMatch[],
+    tournament: Tournament
+  ): TournamentMatch[] => {
+    const format: TournamentFormat = tournament.format ?? 'league';
+    if (format !== 'cup') return currentMatches;
+
+    const knockoutMatches = currentMatches.filter(
+      (m) => m.stage === 'knockout' || m.stage === 'final'
+    );
+    if (knockoutMatches.length === 0) return currentMatches;
+
+    const existingRounds = knockoutMatches
+      .map((m) => m.round ?? 1)
+      .filter((r) => r != null);
+    const currentMaxRound = existingRounds.length
+      ? Math.max(...existingRounds)
+      : 1;
+
+    const currentRoundMatches = knockoutMatches.filter(
+      (m) => (m.round ?? 1) === currentMaxRound
+    );
+
+    // If any match in the current round is unfinished, do nothing.
+    if (currentRoundMatches.some((m) => m.status !== 'finished')) {
+      return currentMatches;
+    }
+
+    const nextRound = currentMaxRound + 1;
+
+    // If there are already matches for the next round, don't generate again.
+    const hasNextRound = knockoutMatches.some(
+      (m) =>
+        (m.round ?? 1) === nextRound &&
+        (m.stage === 'knockout' || m.stage === 'final')
+    );
+    if (hasNextRound) return currentMatches;
+
+    const winners: string[] = [];
+    const losers: string[] = [];
+
+    currentRoundMatches.forEach((m) => {
+      if (!m.winnerId) return;
+      winners.push(m.winnerId);
+      const loserId =
+        m.player1Id === m.winnerId ? m.player2Id : m.player1Id;
+      losers.push(loserId);
+    });
+
+    if (winners.length < 2) {
+      // No further rounds needed (this was the final)
+      return currentMatches;
+    }
+
+    const nextRoundMatches: TournamentMatch[] = [];
+    const isNextRoundFinal = winners.length === 2;
+    const half = winners.length / 2;
+
+    for (let i = 0; i < half; i++) {
+      nextRoundMatches.push({
+        id: generateId(),
+        player1Id: winners[i],
+        player2Id: winners[winners.length - 1 - i],
+        status: 'pending',
+        winnerId: null,
+        stage: isNextRoundFinal ? 'final' : 'knockout',
+        round: nextRound,
+      });
+    }
+
+    // If we're moving from semifinals (4 remaining players) to final, create bronze match.
+    if (winners.length === 2 && losers.length === 2) {
+      nextRoundMatches.push({
+        id: generateId(),
+        player1Id: losers[0],
+        player2Id: losers[1],
+        status: 'pending',
+        winnerId: null,
+        stage: 'bronze',
+        round: nextRound,
+      });
+    }
+
+    if (nextRoundMatches.length === 0) return currentMatches;
+    return [...currentMatches, ...nextRoundMatches];
+  };
+
   const endMatch = async (rematch = false) => {
     if (!activeMatch) return;
 
@@ -891,7 +1260,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
     // Handle Tournament Update
     if (activeMatch.tournamentId && activeMatch.tournamentMatchId && activeTournament) {
-        const updatedMatches = activeTournament.matches.map(m => {
+        let updatedMatches = activeTournament.matches.map(m => {
             if (m.id === activeMatch.tournamentMatchId) {
                 return {
                     ...m,
@@ -901,6 +1270,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
             }
             return m;
         });
+
+        updatedMatches = generateNextKnockoutRoundIfNeeded(updatedMatches, activeTournament);
 
         const isTournamentFinished = updatedMatches.every(m => m.status === 'finished');
 
@@ -945,7 +1316,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   return (
     <GameContext.Provider value={{ 
         activeMatch, activeTournament, tournamentHistory,
-        startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
+        startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, startCupKnockoutStage, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
         addHit, undoLastHit, nextPlayer, matchHistory, endMatch, resumeMatch, 
         exportData, matchPlayerProfiles,
         setupPlayers, setSetupPlayers,
@@ -953,6 +1324,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         setupCheckoutMode, setSetupCheckoutMode,
         setupCricketMode, setSetupCricketMode,
         setupIsTournament, setSetupIsTournament,
+        setupTournamentFormat, setSetupTournamentFormat,
+        setupCupGroupCount, setSetupCupGroupCount,
+        setupCupPlayersPerGroup, setSetupCupPlayersPerGroup,
+        setupCupAdvancingPerGroup, setSetupCupAdvancingPerGroup,
     }}>
       {children}
     </GameContext.Provider>

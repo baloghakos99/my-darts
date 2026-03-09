@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useGame } from '../context/GameContext'; // Note: addPlayer/deletePlayer are no longer used here
 import { useAuth } from '../context/AuthContext';
-import { GameMode, CheckoutMode, CricketMode } from '../types';
+import { GameMode, CheckoutMode, CricketMode, TournamentFormat } from '../types';
 import { Button } from './Button';
 import { Users, Trophy, Plus, Trash2, Medal, Target, Zap, Scale, UserPlus, X, GripVertical, Crown } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
@@ -18,6 +18,10 @@ export const SetupScreen: React.FC = () => {
     setupCheckoutMode: checkoutMode, setSetupCheckoutMode: setCheckoutMode,
     setupCricketMode: cricketMode, setSetupCricketMode: setCricketMode,
     setupIsTournament: isTournament, setSetupIsTournament: setIsTournament,
+    setupTournamentFormat: tournamentFormat, setSetupTournamentFormat: setTournamentFormat,
+    setupCupGroupCount, setSetupCupGroupCount,
+    setupCupPlayersPerGroup, setSetupCupPlayersPerGroup,
+    setupCupAdvancingPerGroup, setSetupCupAdvancingPerGroup,
   } = useGame();
   
   const [isFriendsModalOpen, setIsFriendsModalOpen] = useState(false);
@@ -55,6 +59,31 @@ export const SetupScreen: React.FC = () => {
     }
   }, [isTournament]);
 
+  // Keep basic defaults for cup config in sync with player count.
+  const totalPlayers = matchPlayers.length;
+
+  useEffect(() => {
+    if (!isTournament || tournamentFormat !== 'cup') return;
+    // Ensure group count and players per group are within reasonable bounds.
+    if (setupCupGroupCount > totalPlayers && totalPlayers > 0) {
+      setSetupCupGroupCount(totalPlayers);
+    }
+    if (setupCupGroupCount < 1) {
+      setSetupCupGroupCount(1);
+    }
+    if (setupCupPlayersPerGroup < 2 && totalPlayers >= 2) {
+      setSetupCupPlayersPerGroup(2);
+    }
+  }, [
+    isTournament,
+    tournamentFormat,
+    totalPlayers,
+    setupCupGroupCount,
+    setupCupPlayersPerGroup,
+    setSetupCupGroupCount,
+    setSetupCupPlayersPerGroup,
+  ]);
+
   // Derived list of friends who are not already in the match
   const availableFriends = friendProfiles.filter(f => !matchPlayers.some(mp => mp.id === f.id));
 
@@ -83,13 +112,40 @@ export const SetupScreen: React.FC = () => {
     }
   };
 
+  const totalAdvancingFromGroups =
+    isTournament && tournamentFormat === 'cup'
+      ? setupCupGroupCount * setupCupAdvancingPerGroup
+      : 0;
+
+  const isCupConfigValid =
+    !isTournament ||
+    tournamentFormat !== 'cup' ||
+    (setupCupGroupCount >= 1 &&
+      setupCupAdvancingPerGroup >= 1 &&
+      totalAdvancingFromGroups > 0 &&
+      (totalAdvancingFromGroups & (totalAdvancingFromGroups - 1)) === 0);
+
   const handleStart = () => {
-      if (isTournament) {
-          // For tournaments, we pass the full player objects
-          createTournament(matchPlayers, mode, checkoutMode, cricketMode);
-      } else {
-          startMatch(matchPlayers, mode, checkoutMode, cricketMode);
+    if (isTournament) {
+      if (tournamentFormat === 'cup' && !isCupConfigValid) {
+        window.alert(
+          'Invalid cup configuration. Total advancing players (groups × advancing per group) must be a power of two.'
+        );
+        return;
       }
+      // For tournaments, we pass the full player objects and cup configuration (if needed)
+      const cupConfig =
+        tournamentFormat === 'cup'
+          ? {
+              groupCount: setupCupGroupCount,
+              playersPerGroup: setupCupPlayersPerGroup,
+              advancingPerGroup: setupCupAdvancingPerGroup,
+            }
+          : undefined;
+      createTournament(matchPlayers, mode, checkoutMode, cricketMode, tournamentFormat as TournamentFormat, cupConfig);
+    } else {
+      startMatch(matchPlayers, mode, checkoutMode, cricketMode);
+    }
   };
 
   const onDragEnd = (result: DropResult) => {
@@ -111,7 +167,9 @@ export const SetupScreen: React.FC = () => {
       });
   };
 
-  const canStart = isTournament ? matchPlayers.length >= 2 : matchPlayers.length > 0;
+  const canStart = isTournament
+    ? matchPlayers.length >= 2 && (tournamentFormat !== 'cup' || isCupConfigValid)
+    : matchPlayers.length > 0;
   const showCheckoutOptions = mode === GameMode.X01_301 || mode === GameMode.X01_501;
   const showCricketOptions = mode === GameMode.CRICKET;
 
@@ -137,6 +195,37 @@ export const SetupScreen: React.FC = () => {
               <Medal size={14} /> Tournament
           </button>
       </div>
+
+      {/* Tournament format selection */}
+      {isTournament && (
+        <div className="space-y-3">
+          <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            Tournament Format
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              onClick={() => setTournamentFormat('league')}
+              className={`py-2 px-3 rounded-lg text-sm font-bold border-2 transition-all ${
+                tournamentFormat === 'league'
+                  ? 'border-green-600 bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 shadow-sm'
+                  : 'border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-400 dark:text-slate-500'
+              }`}
+            >
+              League (everyone plays everyone)
+            </button>
+            <button
+              onClick={() => setTournamentFormat('cup')}
+              className={`py-2 px-3 rounded-lg text-sm font-bold border-2 transition-all ${
+                tournamentFormat === 'cup'
+                  ? 'border-green-600 bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 shadow-sm'
+                  : 'border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-400 dark:text-slate-500'
+              }`}
+            >
+              Cup (groups + knockout)
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Game Mode Selection */}
       <div className="space-y-3">
@@ -310,6 +399,77 @@ export const SetupScreen: React.FC = () => {
           </DragDropContext>
         </div>
       </div>
+
+      {/* Cup configuration (groups + knockout) */}
+      {isTournament && tournamentFormat === 'cup' && (
+        <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+          <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+            Cup Format Settings
+          </label>
+          <div className="grid grid-cols-1 gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex-1">
+                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">
+                  Number of groups
+                </div>
+                <input
+                  type="number"
+                  min={1}
+                  max={Math.max(1, totalPlayers)}
+                  value={setupCupGroupCount}
+                  onChange={(e) =>
+                    setSetupCupGroupCount(
+                      Math.max(1, Math.min(Number(e.target.value) || 1, Math.max(1, totalPlayers)))
+                    )
+                  }
+                  className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div className="flex-1">
+                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">
+                  Players per group
+                </div>
+                <input
+                  type="number"
+                  min={2}
+                  value={setupCupPlayersPerGroup}
+                  onChange={(e) =>
+                    setSetupCupPlayersPerGroup(Math.max(2, Number(e.target.value) || 2))
+                  }
+                  className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex-1">
+                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">
+                  Players advancing per group
+                </div>
+                <input
+                  type="number"
+                  min={1}
+                  value={setupCupAdvancingPerGroup}
+                  onChange={(e) =>
+                    setSetupCupAdvancingPerGroup(Math.max(1, Number(e.target.value) || 1))
+                  }
+                  className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+            </div>
+            <p
+              className={`text-xs ${
+                isCupConfigValid
+                  ? 'text-slate-400 dark:text-slate-500'
+                  : 'text-red-500 dark:text-red-400'
+              }`}
+            >
+              Total advancing players = groups × advancing per group ={' '}
+              {tournamentFormat === 'cup' ? totalAdvancingFromGroups : 0}. This number must be a
+              power of two (2, 4, 8, 16, …) to create a valid knockout bracket.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* --- Friends Modal --- */}
       {isFriendsModalOpen && (
