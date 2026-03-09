@@ -98,7 +98,9 @@ export const StatsScreen: React.FC = () => {
       let first = 0;
       let second = 0;
       let third = 0;
-      const tournamentsPlayed = tournamentHistory.filter(t => t.playerIds.includes(user.id) && t.status === 'finished');
+      const tournamentsPlayed = tournamentHistory.filter(
+        t => t.playerIds.includes(user.id) && t.status === 'finished'
+      );
 
       tournamentsPlayed.forEach(t => {
         if (t.standings && t.standings.length > 0) {
@@ -109,18 +111,42 @@ export const StatsScreen: React.FC = () => {
         }
       });
 
+      const tournamentsPlayedCount = tournamentsPlayed.length;
+      const medalPoints = first * 3 + second * 2 + third * 1;
+      const medalIndex =
+        tournamentsPlayedCount > 0 ? medalPoints / tournamentsPlayedCount : 0;
+
       return {
         id: user.id,
         name: user.username || user.email,
-        tournamentsPlayed: tournamentsPlayed.length,
-        podiums: { first, second, third }
+        tournamentsPlayed: tournamentsPlayedCount,
+        podiums: { first, second, third },
+        medalPoints,
+        medalIndex,
       };
     })
     .filter(s => s.tournamentsPlayed > 0);
 
-    return stats.sort((a, b) => 
-      b.podiums.first - a.podiums.first || b.podiums.second - a.podiums.second || b.podiums.third - a.podiums.third
-    );
+    // Sort primarily by total medal points, then by medal point index,
+    // then by individual medal counts as a final tiebreaker.
+    return stats.sort((a, b) => {
+      if (b.medalPoints !== a.medalPoints) {
+        return b.medalPoints - a.medalPoints;
+      }
+      if (b.medalIndex !== a.medalIndex) {
+        return b.medalIndex - a.medalIndex;
+      }
+      if (b.podiums.first !== a.podiums.first) {
+        return b.podiums.first - a.podiums.first;
+      }
+      if (b.podiums.second !== a.podiums.second) {
+        return b.podiums.second - a.podiums.second;
+      }
+      if (b.podiums.third !== a.podiums.third) {
+        return b.podiums.third - a.podiums.third;
+      }
+      return a.name.localeCompare(b.name);
+    });
   }, [allUsers, tournamentHistory]);
 
 
@@ -784,9 +810,10 @@ export const StatsScreen: React.FC = () => {
           new Date(a.dateFinished ?? a.dateCreated).getTime() -
           new Date(b.dateFinished ?? b.dateCreated).getTime()
       );
-
+    // Most recent first, limited list for the "Recent tournaments" section
     const recentTournaments = [...userFinishedTournaments].reverse().slice(0, 5);
 
+    // Series for current user's tournament placement progression
     const placementSeries = userFinishedTournaments
       .map((t, index) => {
         const placementIndex = t.standings
@@ -803,6 +830,23 @@ export const StatsScreen: React.FC = () => {
         };
       })
       .filter(Boolean) as { seq: number; label: string; placement: number }[];
+
+    // Series for current user's 12-dart tournament average progression
+    const avg12Series = userFinishedTournaments
+      .map((t, index) => {
+        if (!t.standings || !userProfile) return null;
+        const standing = t.standings.find((s: any) => s.playerId === userProfile.id);
+        if (!standing || standing.tournamentAvg12 == null) return null;
+        const label = new Date(
+          t.dateFinished ?? t.dateCreated
+        ).toLocaleDateString();
+        return {
+          seq: index + 1,
+          label,
+          avg12: standing.tournamentAvg12 as number,
+        };
+      })
+      .filter(Boolean) as { seq: number; label: string; avg12: number }[];
 
     const medalColors = ['text-yellow-500', 'text-slate-400', 'text-orange-500'];
     const medalLabels = ['🥇', '🥈', '🥉'];
@@ -867,7 +911,7 @@ export const StatsScreen: React.FC = () => {
                                         <td className="p-3 text-center font-mono text-slate-600 dark:text-slate-300">
                                             {stat.tournamentsPlayed === 0
                                                 ? '—'
-                                                : `${((stat.podiums.first * 3 + stat.podiums.second * 2 + stat.podiums.third * 1) / (stat.tournamentsPlayed)).toFixed(2)}`}
+                                                : stat.medalIndex.toFixed(2)}
                                         </td>
                                     </tr>
                                 ))}
@@ -933,6 +977,75 @@ export const StatsScreen: React.FC = () => {
                                 stroke="#22c55e"
                                 strokeWidth={2}
                                 dot={{ r: 3, strokeWidth: 1, stroke: '#16a34a' }}
+                                activeDot={{ r: 5 }}
+                              />
+                            </LineChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </div>
+                    )}
+
+                    {avg12Series.length > 0 && (
+                      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-4">
+                        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-3 text-center">
+                          Your 12-dart Tournament Average Over Time
+                        </h3>
+                        <div className="h-56 w-full">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <LineChart
+                              data={avg12Series}
+                              margin={{ top: 10, right: 16, left: 0, bottom: 24 }}
+                            >
+                              <CartesianGrid
+                                strokeDasharray="3 3"
+                                stroke={isDarkMode ? '#1f2937' : '#e5e7eb'}
+                                vertical={false}
+                              />
+                              <XAxis
+                                dataKey="label"
+                                tick={{ fontSize: 10, fill: chartColors.tick }}
+                                interval={Math.max(
+                                  0,
+                                  Math.floor(avg12Series.length / 6) - 1
+                                )}
+                                angle={-25}
+                                textAnchor="end"
+                                height={40}
+                              />
+                              <YAxis
+                                type="number"
+                                domain={['dataMin', 'dataMax']}
+                                allowDecimals
+                                tickFormatter={(v) =>
+                                  typeof v === 'number' ? v.toFixed(1) : v
+                                }
+                                tick={{
+                                  fontSize: 10,
+                                  fill: chartColors.tick,
+                                }}
+                              />
+                              <Tooltip
+                                cursor={{ stroke: chartColors.cursor }}
+                                contentStyle={{
+                                  backgroundColor: chartColors.tooltipBg,
+                                  borderColor: chartColors.tooltipBorder,
+                                }}
+                                labelStyle={{
+                                  color: chartColors.tooltipTitle,
+                                }}
+                                formatter={(value: any) => [
+                                  typeof value === 'number'
+                                    ? value.toFixed(1)
+                                    : value,
+                                  '12-dart avg',
+                                ]}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="avg12"
+                                stroke="#3b82f6"
+                                strokeWidth={2}
+                                dot={{ r: 3, strokeWidth: 1, stroke: '#2563eb' }}
                                 activeDot={{ r: 5 }}
                               />
                             </LineChart>

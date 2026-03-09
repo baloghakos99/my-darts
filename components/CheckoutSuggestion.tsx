@@ -22,6 +22,14 @@ export const CheckoutSuggestion: React.FC<CheckoutSuggestionProps> = ({ activeMa
 
     if (!sequence || sequence.length === 0) return null;
 
+    // Respect how many darts are left in the current turn.
+    // Example: if the checkout line requires 3 darts (e.g. 121 -> T19, 14, Bull)
+    // but only 1–2 darts remain in this turn, don't show an impossible checkout.
+    const maxDartsPerTurn = 3;
+    const dartsUsed = activeMatch.currentTurnHits.length;
+    const dartsLeft = Math.max(0, maxDartsPerTurn - dartsUsed);
+    if (dartsLeft < sequence.length) return null;
+
     return { remaining, sequence };
   }, [activeMatch]);
 
