@@ -172,6 +172,38 @@ export const StatsScreen: React.FC = () => {
     return Math.min(100, roundedUp);
   };
 
+  const getTurnScoreForSummary = (turn: any) =>
+    turn.hits.reduce(
+      (sum: number, hit: any) => sum + hit.value * hit.multiplier,
+      0
+    );
+
+  const computeMatch12DartAverage = (
+    match: any,
+    playerId: string
+  ): number | null => {
+    if (!match.history || match.mode === GameMode.CRICKET) return null;
+    const playerTurnsNewestFirst = match.history.filter(
+      (t: any) => t.playerId === playerId
+    );
+    if (!playerTurnsNewestFirst.length) return null;
+
+    const turnsOldestFirst = [...playerTurnsNewestFirst].reverse();
+    const effectiveScores = turnsOldestFirst.map((turn: any) =>
+      turn.isBust ? 0 : getTurnScoreForSummary(turn)
+    );
+
+    const scores12 = effectiveScores.slice(
+      0,
+      Math.min(effectiveScores.length, 4)
+    );
+
+    if (!scores12.length) return null;
+
+    const total = scores12.reduce((sum, s) => sum + s, 0);
+    return total / scores12.length;
+  };
+
 
   const renderTabs = () => (
     <div className="flex gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg mb-6">
@@ -730,21 +762,98 @@ export const StatsScreen: React.FC = () => {
                                   const isP1Winner = m.winnerId === h2hPlayer1;
                                   const p1Score = m.finalScores.find(fs => fs.playerId === h2hPlayer1)?.score ?? '-';
                                   const p2Score = m.finalScores.find(fs => fs.playerId === h2hPlayer2)?.score ?? '-';
+                                  const p1Avg12 = computeMatch12DartAverage(m, h2hPlayer1);
+                                  const p2Avg12 = computeMatch12DartAverage(m, h2hPlayer2);
 
                                   return (
-                                    <div key={m.id} className="flex justify-between items-center bg-white dark:bg-slate-900 p-3 rounded border border-slate-200 dark:border-slate-700 text-sm">
-                                        <div className="w-1/3 text-left space-y-1">
-                                            <span className="text-slate-400 dark:text-slate-500 text-xs block">{new Date(m.date).toLocaleDateString()}</span>
-                                            <span className="font-mono text-xs bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full inline-block">{m.mode}</span>
-                                        </div>
-                                        <div className="w-1/3 text-center font-mono">
-                                            <span className={`font-bold text-lg ${isP1Winner ? 'text-slate-800 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500'}`}>{p1Score}</span>
-                                            <span className="text-slate-300 dark:text-slate-600 mx-2">-</span>
-                                            <span className={`font-bold text-lg ${!isP1Winner ? 'text-slate-800 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500'}`}>{p2Score}</span>
-                                        </div>
-                                        <span className={`w-1/3 text-right font-bold truncate ${isP1Winner ? 'text-green-600' : 'text-blue-600'}`}>
-                                            {isP1Winner ? p1?.username : p2?.username}
+                                    <div
+                                      key={m.id}
+                                      className="bg-white dark:bg-slate-900 p-3 rounded border border-slate-200 dark:border-slate-700 text-sm"
+                                    >
+                                      {/* Top center: mode + date */}
+                                      <div className="flex flex-col items-center mb-2">
+                                        <span className="font-mono text-xs bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full inline-block">
+                                          {m.mode}
                                         </span>
+                                        <span className="text-slate-400 dark:text-slate-500 text-xs mt-1">
+                                          {new Date(m.date).toLocaleDateString()}
+                                        </span>
+                                      </div>
+
+                                      {/* Names row */}
+                                      <div className="flex items-center justify-between mb-1">
+                                        <div className="w-2/5 text-left">
+                                          <div
+                                            className={`truncate text-sm font-semibold ${
+                                              isP1Winner
+                                                ? 'text-green-600 dark:text-green-400'
+                                                : 'text-slate-700 dark:text-slate-200'
+                                            }`}
+                                          >
+                                            {p1?.username}
+                                          </div>
+                                        </div>
+                                        <div className="w-1/5" />
+                                        <div className="w-2/5 text-right">
+                                          <div
+                                            className={`truncate text-sm font-semibold ${
+                                              !isP1Winner
+                                                ? 'text-green-600 dark:text-green-400'
+                                                : 'text-slate-700 dark:text-slate-200'
+                                            }`}
+                                          >
+                                            {p2?.username}
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      {/* Centered scores with vs */}
+                                      <div className="mb-1 flex items-center justify-center font-mono text-slate-700 dark:text-slate-200">
+                                        <span
+                                          className={`text-lg font-bold ${
+                                            isP1Winner
+                                              ? 'text-green-600 dark:text-green-400'
+                                              : 'text-slate-400 dark:text-slate-500'
+                                          }`}
+                                        >
+                                          {p1Score}
+                                        </span>
+                                        <span className="mx-2 text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                          vs
+                                        </span>
+                                        <span
+                                          className={`text-lg font-bold ${
+                                            !isP1Winner
+                                              ? 'text-green-600 dark:text-green-400'
+                                              : 'text-slate-400 dark:text-slate-500'
+                                          }`}
+                                        >
+                                          {p2Score}
+                                        </span>
+                                      </div>
+
+                                      {/* 12-dart averages under names */}
+                                      {(p1Avg12 != null || p2Avg12 != null) && (
+                                        <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                                          <div className="w-2/5 text-left font-mono">
+                                            <span className="text-[9px] uppercase tracking-wide mr-1">
+                                              12 dart avg.:
+                                            </span>
+                                            <span>
+                                              {p1Avg12 != null ? p1Avg12.toFixed(1) : '—'}
+                                            </span>
+                                          </div>
+                                          <div className="w-1/5" />
+                                          <div className="w-2/5 text-right font-mono">
+                                            <span className="text-[9px] uppercase tracking-wide mr-1">
+                                              12 dart avg.:
+                                            </span>
+                                            <span>
+                                              {p2Avg12 != null ? p2Avg12.toFixed(1) : '—'}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      )}
                                     </div>
                                   );
                               })}
