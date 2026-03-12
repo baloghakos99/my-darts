@@ -351,12 +351,23 @@ export const StatsScreen: React.FC = () => {
         <div className="grid md:grid-cols-2 gap-6">
             <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
                 <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200 text-center">X01 Wins Leaderboard</h3>
-                <div className="h-64 w-full">
-                    {x01UserStats.length > 0 && x01UserStats.some(d => d.games > 0) ? (
+                <div
+                  className="w-full"
+                  style={{ height: Math.max(240, x01UserStats.length * 32) }}
+                >
+                    {x01UserStats.length > 0 ? (
                         <ResponsiveContainer width="100%" height="100%">
                             <BarChart data={x01UserStats} layout="vertical" margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
                             <XAxis type="number" domain={[0, getWinPctDomainMax(x01UserStats)]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} />
-                                <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} width={80} />
+                                <YAxis
+                                  type="category"
+                                  dataKey="name"
+                                  axisLine={false}
+                                  tickLine={false}
+                                  tick={{ fontSize: 12, fill: chartColors.tick }}
+                                  width={80}
+                                  interval={0}
+                                />
                                 <Tooltip
                                     cursor={{fill: chartColors.cursor}}
                                     content={({ active, payload }) => {
@@ -435,7 +446,9 @@ export const StatsScreen: React.FC = () => {
                             </BarChart>
                         </ResponsiveContainer>
                     ) : (
-                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No X01 matches played yet</div>
+                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">
+                          No X01 players to display
+                        </div>
                     )}
                 </div>
             </div>
