@@ -936,7 +936,7 @@ export const StatsScreen: React.FC = () => {
     const recentTournaments = [...userFinishedTournaments].reverse().slice(0, 5);
 
     // Series for current user's tournament placement progression
-    const placementSeries = userFinishedTournaments
+    const placementSeriesRaw = userFinishedTournaments
       .map((t, index) => {
         const placementIndex = t.standings
           ? t.standings.findIndex((s: any) => s.playerId === userProfile?.id)
@@ -953,8 +953,17 @@ export const StatsScreen: React.FC = () => {
       })
       .filter(Boolean) as { seq: number; label: string; placement: number }[];
 
+    // Ensure unique X-axis labels (same date can have multiple tournaments)
+    const placementLabelCounts = new Map<string, number>();
+    const placementSeries = placementSeriesRaw.map((item) => {
+      const count = (placementLabelCounts.get(item.label) ?? 0) + 1;
+      placementLabelCounts.set(item.label, count);
+      const uniqueLabel = count === 1 ? item.label : `${item.label} (${count})`;
+      return { ...item, label: uniqueLabel };
+    });
+
     // Series for current user's 12-dart tournament average progression
-    const avg12Series = userFinishedTournaments
+    const avg12SeriesRaw = userFinishedTournaments
       .map((t, index) => {
         if (!t.standings || !userProfile) return null;
         const standing = t.standings.find((s: any) => s.playerId === userProfile.id);
@@ -969,6 +978,14 @@ export const StatsScreen: React.FC = () => {
         };
       })
       .filter(Boolean) as { seq: number; label: string; avg12: number }[];
+
+    const labelCounts = new Map<string, number>();
+    const avg12Series = avg12SeriesRaw.map((item) => {
+      const count = (labelCounts.get(item.label) ?? 0) + 1;
+      labelCounts.set(item.label, count);
+      const uniqueLabel = count === 1 ? item.label : `${item.label} (${count})`;
+      return { ...item, label: uniqueLabel };
+    });
 
     const medalColors = ['text-yellow-500', 'text-slate-400', 'text-orange-500'];
     const medalLabels = ['🥇', '🥈', '🥉'];
@@ -1152,15 +1169,28 @@ export const StatsScreen: React.FC = () => {
                                   backgroundColor: chartColors.tooltipBg,
                                   borderColor: chartColors.tooltipBorder,
                                 }}
-                                labelStyle={{
-                                  color: chartColors.tooltipTitle,
+                                content={({ active, payload }) => {
+                                  if (!active || !payload?.length) return null;
+                                  const d = payload[0].payload;
+                                  return (
+                                    <div
+                                      style={{
+                                        backgroundColor: chartColors.tooltipBg,
+                                        borderColor: chartColors.tooltipBorder,
+                                        color: chartColors.tooltipTitle,
+                                      }}
+                                      className="border rounded-lg shadow-md px-3 py-2 text-sm"
+                                    >
+                                      <p className="font-bold mb-1">{d.label}</p>
+                                      <p style={{ color: chartColors.tooltipMuted }}>
+                                        12-dart avg:{' '}
+                                        <span className="font-bold" style={{ color: chartColors.tooltipTitle }}>
+                                          {typeof d.avg12 === 'number' ? d.avg12.toFixed(1) : d.avg12}
+                                        </span>
+                                      </p>
+                                    </div>
+                                  );
                                 }}
-                                formatter={(value: any) => [
-                                  typeof value === 'number'
-                                    ? value.toFixed(1)
-                                    : value,
-                                  '12-dart avg',
-                                ]}
                               />
                               <Line
                                 type="monotone"
