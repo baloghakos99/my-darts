@@ -126,18 +126,37 @@ export const TournamentScreen: React.FC = () => {
       tournamentAvg12,
     };
   });
-
-  const stats = [...statsUnsorted].sort((a, b) => {
+  const compareLeagueStats = (a: (typeof statsUnsorted)[number], b: (typeof statsUnsorted)[number]) => {
     // 1) More wins first
     if (b.wins !== a.wins) return b.wins - a.wins;
     // 2) Fewer games played
     if (a.matchesPlayed !== b.matchesPlayed) return a.matchesPlayed - b.matchesPlayed;
-    // 3) Higher 12-dart average in the tournament
+
+    // 3) Head-to-head in this league (all finished matches where they faced each other)
+    const h2hMatches = (activeTournament.matches ?? []).filter(
+      (m) =>
+        m.status === 'finished' &&
+        ((m.player1Id === a.playerId && m.player2Id === b.playerId) ||
+          (m.player1Id === b.playerId && m.player2Id === a.playerId))
+    );
+    if (h2hMatches.length > 0) {
+      let aWins = 0;
+      let bWins = 0;
+      h2hMatches.forEach((m) => {
+        if (m.winnerId === a.playerId) aWins += 1;
+        else if (m.winnerId === b.playerId) bWins += 1;
+      });
+      if (aWins !== bWins) return bWins - aWins; // more head-to-head wins ranks higher
+    }
+
+    // 4) Finally, higher 12-dart average in this tournament
     const aAvg12 = a.tournamentAvg12 ?? -Infinity;
     const bAvg12 = b.tournamentAvg12 ?? -Infinity;
     if (aAvg12 !== bAvg12) return bAvg12 - aAvg12;
     return 0;
-  });
+  };
+
+  const stats = [...statsUnsorted].sort(compareLeagueStats);
 
   const allMatches = activeTournament.matches ?? [];
 
@@ -269,14 +288,7 @@ export const TournamentScreen: React.FC = () => {
     const seen = new Set(top4Ids);
     const rest = statsUnsorted
       .filter((s) => !seen.has(s.playerId))
-      .sort((a, b) => {
-        if (b.wins !== a.wins) return b.wins - a.wins;
-        if (a.matchesPlayed !== b.matchesPlayed) return a.matchesPlayed - b.matchesPlayed;
-        const aAvg12 = a.tournamentAvg12 ?? -Infinity;
-        const bAvg12 = b.tournamentAvg12 ?? -Infinity;
-        if (aAvg12 !== bAvg12) return bAvg12 - aAvg12;
-        return 0;
-      });
+      .sort(compareLeagueStats);
     const statById = new Map(statsUnsorted.map((s) => [s.playerId, s]));
     const head = top4Ids.map((id) => statById.get(id)).filter((s): s is NonNullable<typeof s> => !!s);
     return [...head, ...rest];
