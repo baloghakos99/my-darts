@@ -30,6 +30,7 @@ export const StatsScreen: React.FC = () => {
   const [expandedTournamentId, setExpandedTournamentId] = useState<string | null>(null);
   const [medalTooltipVisible, setMedalTooltipVisible] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [showCricketCharts, setShowCricketCharts] = useState(true);
   // Wins/Losses period selector for the weekly/monthly charts in the overview tab.
   // "month" => show weeks for one month (with month stepper)
   // "year"  => show months for a year (filtering to months that have data)
@@ -279,6 +280,14 @@ export const StatsScreen: React.FC = () => {
         return bVal - aVal;
       });
 
+    // Make sure all player names are visible on the Y axis.
+    const averagesYAxisWidth = (() => {
+      const longest = averagesData.reduce((m, d) => Math.max(m, d.name?.length ?? 0), 0);
+      // Approximate character width in pixels for 11-12px font.
+      const estimated = 18 + longest * 7;
+      return Math.min(240, Math.max(65, estimated));
+    })();
+
     // X01 Stats
     const x01Matches = matchHistory.filter(m => m.playerIds.includes(currentUser.id) && m.mode !== GameMode.CRICKET);
     const x01Wins = x01Matches.filter(m => m.winnerId === currentUser.id).length;
@@ -490,7 +499,8 @@ export const StatsScreen: React.FC = () => {
     }));
 
     return (
-        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
+        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 flex flex-col">
+                    <div className="grid md:grid-cols-2 gap-6">
                     <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
             <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200">Your X01 Averages &amp; Records</h3>
             <div className="space-y-3">
@@ -530,7 +540,7 @@ export const StatsScreen: React.FC = () => {
                 </div>
             </div>
         </div>
-        <div className="grid md:grid-cols-2 gap-6">
+        <div className="order-2 grid md:grid-cols-1 gap-6">
             <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm text-center">
                 <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200">Your X01 Record ({x01Wins} - {x01Games - x01Wins})</h3>
                 <div className="h-64 w-full">
@@ -550,27 +560,9 @@ export const StatsScreen: React.FC = () => {
                     )}
                 </div>
             </div>
-            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm text-center">
-                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200">Your Cricket Record ({cricketWins} - {cricketGames - cricketWins})</h3>
-                <div className="h-64 w-full">
-                    {cricketPieData.length > 0 ? (
-                        <ResponsiveContainer width="100%" height="100%">
-                            <PieChart>
-                                <Pie data={cricketPieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={90} labelLine={false} label={renderCustomizedLabel} strokeWidth={0}>
-                                    <Cell key="cell-wins" fill="transparent" stroke="#16a34a" strokeWidth={3} />
-                                    <Cell key="cell-losses" fill="transparent" stroke="#ef4444" strokeWidth={3} />
-                                </Pie>
-                                <Tooltip contentStyle={{ backgroundColor: chartColors.tooltipBg, borderColor: chartColors.tooltipBorder }} labelStyle={{ color: chartColors.tooltipTitle }} itemStyle={{ color: chartColors.tooltipTitle }} />
-                                <Legend verticalAlign="bottom" height={36}/>
-                            </PieChart>
-                        </ResponsiveContainer>
-                    ) : (
-                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No Cricket games played yet</div>
-                    )}
-                </div>
-            </div>
         </div>
-        <div className="grid md:grid-cols-2 gap-6">
+        </div>
+        <div className="order-4 grid md:grid-cols-1 gap-6">
             <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
                 <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200 text-center">X01 Wins Leaderboard</h3>
                 <div
@@ -674,100 +666,102 @@ export const StatsScreen: React.FC = () => {
                     )}
                 </div>
             </div>
-            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200 text-center">Cricket Wins Leaderboard</h3>
-                <div className="h-64 w-full">
-                    {cricketUserStats.length > 0 && cricketUserStats.some(d => d.games > 0) ? (
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={cricketUserStats} layout="vertical" margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
-                                <XAxis type="number" domain={[0, getWinPctDomainMax(cricketUserStats)]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} />
-                                <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} width={80} />
-                                <Tooltip
-                                    cursor={{fill: chartColors.cursor}}
-                                    content={({ active, payload }) => {
-                                        if (!active || !payload?.length) return null;
-                                        const d = payload[0].payload;
-                                        return (
-                                            <div style={{ backgroundColor: chartColors.tooltipBg, borderColor: chartColors.tooltipBorder, color: chartColors.tooltipTitle }} className="border rounded-lg shadow-md px-3 py-2 text-sm">
-                                                <p className="font-bold mb-1">{d.name}</p>
-                                                <p className="text-green-500">Wins: <span className="font-bold">{d.wins}</span></p>
-                                                <p className="text-red-400">Losses: <span className="font-bold">{d.games - d.wins}</span></p>
-                                                <p style={{ color: chartColors.tooltipMuted }}>Win rate: <span className="font-bold">{d.winPercentage.toFixed(1)}%</span></p>
-                                            </div>
-                                        );
-                                    }}
-                                />
-                                <Bar dataKey="winPercentage" name="Win %" fill="transparent" radius={[0, 4, 4, 0]} strokeWidth={2}>
-                                  {cricketUserStats.map((entry, index) => (
-                                      <Cell
-                                          key={`cell-${index}`}
-                                          fill="transparent"
-                                          stroke={entry.games === 0 ? chartColors.barDisabled : entry.winPercentage >= 50 ? '#16a34a' : '#ef4444'}
-                                          strokeWidth={2}
-                                      />
-                                  ))}
-                                  <LabelList
-                                    dataKey="winPercentage"
-                                    position="insideRight"
-                                    formatter={(value: number) =>
-                                      typeof value === 'number' ? `${value.toFixed(1)}%` : ''
-                                    }
-                                    content={(props: any) => {
-                                      const { x, y, width, value, index, height } = props;
-                                      const entry = cricketUserStats[index];
-                                      const color = entry.games === 0
-                                        ? chartColors.barDisabled
-                                        : entry.winPercentage >= 50
-                                          ? '#16a34a'
-                                          : '#ef4444';
-                                      if (typeof value !== 'number') return null;
-                                      // For 0% bars, draw the label just to the right of the Y axis
-                                      if (value <= 0) {
-                                        const zeroX = (x ?? 0) + 4;
-                                        const zeroY = (y ?? 0) + (height ?? 0) / 2;
+            {false && (
+              <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                  <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200 text-center">Cricket Wins Leaderboard</h3>
+                  <div className="h-64 w-full">
+                      {cricketUserStats.length > 0 && cricketUserStats.some(d => d.games > 0) ? (
+                          <ResponsiveContainer width="100%" height="100%">
+                              <BarChart data={cricketUserStats} layout="vertical" margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
+                                  <XAxis type="number" domain={[0, getWinPctDomainMax(cricketUserStats)]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} />
+                                  <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} width={80} />
+                                  <Tooltip
+                                      cursor={{fill: chartColors.cursor}}
+                                      content={({ active, payload }) => {
+                                          if (!active || !payload?.length) return null;
+                                          const d = payload[0].payload;
+                                          return (
+                                              <div style={{ backgroundColor: chartColors.tooltipBg, borderColor: chartColors.tooltipBorder, color: chartColors.tooltipTitle }} className="border rounded-lg shadow-md px-3 py-2 text-sm">
+                                                  <p className="font-bold mb-1">{d.name}</p>
+                                                  <p className="text-green-500">Wins: <span className="font-bold">{d.wins}</span></p>
+                                                  <p className="text-red-400">Losses: <span className="font-bold">{d.games - d.wins}</span></p>
+                                                  <p style={{ color: chartColors.tooltipMuted }}>Win rate: <span className="font-bold">{d.winPercentage.toFixed(1)}%</span></p>
+                                              </div>
+                                          );
+                                      }}
+                                  />
+                                  <Bar dataKey="winPercentage" name="Win %" fill="transparent" radius={[0, 4, 4, 0]} strokeWidth={2}>
+                                    {cricketUserStats.map((entry, index) => (
+                                        <Cell
+                                            key={`cell-${index}`}
+                                            fill="transparent"
+                                            stroke={entry.games === 0 ? chartColors.barDisabled : entry.winPercentage >= 50 ? '#16a34a' : '#ef4444'}
+                                            strokeWidth={2}
+                                        />
+                                    ))}
+                                    <LabelList
+                                      dataKey="winPercentage"
+                                      position="insideRight"
+                                      formatter={(value: number) =>
+                                        typeof value === 'number' ? `${value.toFixed(1)}%` : ''
+                                      }
+                                      content={(props: any) => {
+                                        const { x, y, width, value, index, height } = props;
+                                        const entry = cricketUserStats[index];
+                                        const color = entry.games === 0
+                                          ? chartColors.barDisabled
+                                          : entry.winPercentage >= 50
+                                            ? '#16a34a'
+                                            : '#ef4444';
+                                        if (typeof value !== 'number') return null;
+                                        // For 0% bars, draw the label just to the right of the Y axis
+                                        if (value <= 0) {
+                                          const zeroX = (x ?? 0) + 4;
+                                          const zeroY = (y ?? 0) + (height ?? 0) / 2;
+                                          return (
+                                            <text
+                                              x={zeroX}
+                                              y={zeroY}
+                                              fill={chartColors.barDisabled}
+                                              textAnchor="start"
+                                              dominantBaseline="middle"
+                                              fontSize={11}
+                                              fontWeight={600}
+                                            >
+                                              0.0%
+                                            </text>
+                                          );
+                                        }
+                                        const labelX = (x ?? 0) + (width ?? 0) - 4;
+                                        const labelY = (y ?? 0) + (height ?? 0) / 2;
                                         return (
                                           <text
-                                            x={zeroX}
-                                            y={zeroY}
-                                            fill={chartColors.barDisabled}
-                                            textAnchor="start"
+                                            x={labelX}
+                                            y={labelY}
+                                            fill={color}
+                                            textAnchor="end"
                                             dominantBaseline="middle"
                                             fontSize={11}
                                             fontWeight={600}
                                           >
-                                            0.0%
+                                            {value.toFixed(1)}%
                                           </text>
                                         );
-                                      }
-                                      const labelX = (x ?? 0) + (width ?? 0) - 4;
-                                      const labelY = (y ?? 0) + (height ?? 0) / 2;
-                                      return (
-                                        <text
-                                          x={labelX}
-                                          y={labelY}
-                                          fill={color}
-                                          textAnchor="end"
-                                          dominantBaseline="middle"
-                                          fontSize={11}
-                                          fontWeight={600}
-                                        >
-                                          {value.toFixed(1)}%
-                                        </text>
-                                      );
-                                    }}
-                                  />
-                                </Bar>
-                            </BarChart>
-                        </ResponsiveContainer>
-                    ) : (
-                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No Cricket matches played yet</div>
-                    )}
-                </div>
-            </div>
+                                      }}
+                                    />
+                                  </Bar>
+                              </BarChart>
+                          </ResponsiveContainer>
+                      ) : (
+                          <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">No Cricket matches played yet</div>
+                      )}
+                  </div>
+              </div>
+            )}
         </div>
 
         {barData.length > 0 && (
-          <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+          <div className="order-3 bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
             <div className="flex items-center justify-between gap-3 mb-3">
               <div className="flex items-center gap-2">
                 <button
@@ -1074,7 +1068,7 @@ export const StatsScreen: React.FC = () => {
         )}
 
         {averagesData.length > 0 && (
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+          <div className="order-5 bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
             <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200 text-center">
               All-time 12-dart Averages
             </h3>
@@ -1087,7 +1081,7 @@ export const StatsScreen: React.FC = () => {
                 <BarChart
                   data={averagesData}
                   layout="vertical"
-                  margin={{ top: 10, right: 16, left: 8, bottom: 8 }}
+                  margin={{ top: 10, right: 16, left: 0, bottom: 8 }}
                 >
                   <XAxis
                     type="number"
@@ -1099,9 +1093,10 @@ export const StatsScreen: React.FC = () => {
                     type="category"
                     dataKey="name"
                     tick={{ fontSize: 11, fill: chartColors.tick }}
-                    width={80}
+                    width={averagesYAxisWidth}
                     axisLine={false}
                     tickLine={false}
+                    interval={0}
                   />
                   {/* <Tooltip
                     cursor={{ fill: chartColors.cursor }}
@@ -1142,7 +1137,7 @@ export const StatsScreen: React.FC = () => {
         )}
 
         {leaderboard180.length > 0 && (
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+          <div className="order-6 bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
             <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200 text-center">180s Leaderboard</h3>
             <div className="space-y-2">
               {leaderboard180.map((p, idx) => (
@@ -1176,6 +1171,204 @@ export const StatsScreen: React.FC = () => {
             </div>
           </div>
         )}
+
+        <div className="order-7 pt-4">
+          <div className="flex items-center justify-between gap-3 px-1 mb-3">
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showCricketCharts}
+                onChange={(e) => setShowCricketCharts(e.target.checked)}
+                className="accent-green-600"
+              />
+              <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">Cricket charts</span>
+            </label>
+          </div>
+
+          {showCricketCharts && (
+            <div className="space-y-6">
+              <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm text-center">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200">
+                  Your Cricket Record ({cricketWins} - {cricketGames - cricketWins})
+                </h3>
+                <div className="h-64 w-full">
+                  {cricketPieData.length > 0 ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={cricketPieData}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={60}
+                          outerRadius={90}
+                          labelLine={false}
+                          label={renderCustomizedLabel}
+                          strokeWidth={0}
+                        >
+                          <Cell key="cell-wins" fill="transparent" stroke="#16a34a" strokeWidth={3} />
+                          <Cell key="cell-losses" fill="transparent" stroke="#ef4444" strokeWidth={3} />
+                        </Pie>
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: chartColors.tooltipBg,
+                            borderColor: chartColors.tooltipBorder,
+                          }}
+                          labelStyle={{ color: chartColors.tooltipTitle }}
+                          itemStyle={{ color: chartColors.tooltipTitle }}
+                        />
+                        <Legend verticalAlign="bottom" height={36} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">
+                      No Cricket games played yet
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+                <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200 text-center">
+                  Cricket Wins Leaderboard
+                </h3>
+                <div className="h-64 w-full">
+                  {cricketUserStats.length > 0 && cricketUserStats.some(d => d.games > 0) ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={cricketUserStats}
+                        layout="vertical"
+                        margin={{ top: 5, right: 20, left: 20, bottom: 5 }}
+                      >
+                        <XAxis
+                          type="number"
+                          domain={[0, getWinPctDomainMax(cricketUserStats)]}
+                          tickFormatter={(tick) => `${tick}%`}
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fontSize: 12, fill: chartColors.tick }}
+                        />
+                        <YAxis
+                          type="category"
+                          dataKey="name"
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fontSize: 12, fill: chartColors.tick }}
+                          width={80}
+                        />
+                        <Tooltip
+                          cursor={{ fill: chartColors.cursor }}
+                          content={({ active, payload }) => {
+                            if (!active || !payload?.length) return null;
+                            const d = payload[0].payload;
+                            return (
+                              <div
+                                style={{
+                                  backgroundColor: chartColors.tooltipBg,
+                                  borderColor: chartColors.tooltipBorder,
+                                  color: chartColors.tooltipTitle,
+                                }}
+                                className="border rounded-lg shadow-md px-3 py-2 text-sm"
+                              >
+                                <p className="font-bold mb-1">{d.name}</p>
+                                <p className="text-green-500">
+                                  Wins: <span className="font-bold">{d.wins}</span>
+                                </p>
+                                <p className="text-red-400">
+                                  Losses: <span className="font-bold">{d.games - d.wins}</span>
+                                </p>
+                                <p style={{ color: chartColors.tooltipMuted }}>
+                                  Win rate: <span className="font-bold">{d.winPercentage.toFixed(1)}%</span>
+                                </p>
+                              </div>
+                            );
+                          }}
+                        />
+                        <Bar
+                          dataKey="winPercentage"
+                          name="Win %"
+                          fill="transparent"
+                          radius={[0, 4, 4, 0]}
+                          strokeWidth={2}
+                        >
+                          {cricketUserStats.map((entry, index) => (
+                            <Cell
+                              key={`cell-${index}`}
+                              fill="transparent"
+                              stroke={
+                                entry.games === 0
+                                  ? chartColors.barDisabled
+                                  : entry.winPercentage >= 50
+                                    ? '#16a34a'
+                                    : '#ef4444'
+                              }
+                              strokeWidth={2}
+                            />
+                          ))}
+                          <LabelList
+                            dataKey="winPercentage"
+                            position="insideRight"
+                            formatter={(value: number) =>
+                              typeof value === 'number' ? `${value.toFixed(1)}%` : ''
+                            }
+                            content={(props: any) => {
+                              const { x, y, width, value, index, height } = props;
+                              const entry = cricketUserStats[index];
+                              const color =
+                                entry.games === 0
+                                  ? chartColors.barDisabled
+                                  : entry.winPercentage >= 50
+                                    ? '#16a34a'
+                                    : '#ef4444';
+                              if (typeof value !== 'number') return null;
+                              if (value <= 0) {
+                                const zeroX = (x ?? 0) + 4;
+                                const zeroY = (y ?? 0) + (height ?? 0) / 2;
+                                return (
+                                  <text
+                                    x={zeroX}
+                                    y={zeroY}
+                                    fill={chartColors.barDisabled}
+                                    textAnchor="start"
+                                    dominantBaseline="middle"
+                                    fontSize={11}
+                                    fontWeight={600}
+                                  >
+                                    0.0%
+                                  </text>
+                                );
+                              }
+                              const labelX = (x ?? 0) + (width ?? 0) - 4;
+                              const labelY = (y ?? 0) + (height ?? 0) / 2;
+                              return (
+                                <text
+                                  x={labelX}
+                                  y={labelY}
+                                  fill={color}
+                                  textAnchor="end"
+                                  dominantBaseline="middle"
+                                  fontSize={11}
+                                  fontWeight={600}
+                                >
+                                  {value.toFixed(1)}%
+                                </text>
+                              );
+                            }}
+                          />
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">
+                      No Cricket matches played yet
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
 
 
     </div>);
