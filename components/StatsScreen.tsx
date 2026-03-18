@@ -4,7 +4,7 @@ import { useGame } from '../context/GameContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList, LineChart, Line, CartesianGrid } from 'recharts';
-import { Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp, Info } from 'lucide-react';
+import { BarChart3, Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp, Info } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { GameMode } from '../types';
@@ -212,7 +212,7 @@ export const StatsScreen: React.FC = () => {
             title="Overview"
             className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'overview' ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}
         >
-            <Trophy size={22} />
+            <BarChart3 size={22} />
         </button>
         <button 
             onClick={() => setActiveTab('h2h')}
@@ -233,7 +233,7 @@ export const StatsScreen: React.FC = () => {
             title="Tournaments"
             className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'tournaments' ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}
         >
-            <Medal size={22} />
+            <Trophy size={22} />
         </button>
     </div>
   );
