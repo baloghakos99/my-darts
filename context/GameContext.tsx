@@ -1179,6 +1179,43 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     };
     const fullHistory = [winningTurn, ...activeMatch.history];
 
+    // --- Achievement counters to persist on player profiles ---
+    // These are derived from the match turn history and then written into each player's
+    // Firestore doc (users/{uid}) when the match ends.
+    const achievementCountsByPlayerId: Record<
+      string,
+      { counter180: number; counter280: number }
+    > = Object.fromEntries(
+      activeMatch.players.map((p) => [p.playerId, { counter180: 0, counter280: 0 }])
+    );
+
+    const checkoutMode: CheckoutMode = activeMatch.checkoutMode ?? 'Any';
+    const cricketMode: CricketMode = activeMatch.cricketMode ?? 'Standard';
+
+    fullHistory.forEach((turn) => {
+      const startPlayers = turn.turnStartPlayers ?? [];
+      if (!startPlayers.length) return;
+
+      const turnIndex = startPlayers.findIndex((p) => p.playerId === turn.playerId);
+      if (turnIndex < 0) return;
+
+      const { bust, updatedPlayers } = calculateTurnResult(
+        startPlayers,
+        turn.hits,
+        activeMatch.mode,
+        turnIndex,
+        checkoutMode,
+        cricketMode
+      );
+
+      // 180 counter: count successful 180 "visits" (3-dart turn totals).
+      // "Hits 180" should count the visit score even if the match's own X01 bust logic would revert.
+      if (getTurnScore(turn) === 180) {
+        const playerEntry = achievementCountsByPlayerId[turn.playerId];
+        if (playerEntry) playerEntry.counter180 += 1;
+      }
+    });
+
     // Save Match to Firestore
     if(activeMatch.players.length >= 2){
       try {
@@ -1221,6 +1258,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
         const userData = userSnap.data();
 
+        const achievementCounts = achievementCountsByPlayerId[mp.playerId] ?? {
+          counter180: 0,
+          counter280: 0,
+        };
+
         // fullHistory is newest-first
         const playerTurnsNewestFirst = fullHistory.filter(t => t.playerId === mp.playerId);
         const { avg9, avg12, highestThrow, highestCheckout } =
@@ -1228,6 +1270,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
         const updates: Record<string, any> = {
           allTimeHighestThrow: Math.max(userData.allTimeHighestThrow ?? 0, highestThrow),
+          counter180: (userData.counter180 ?? 0) + achievementCounts.counter180,
+          counter280: (userData.counter280 ?? 0) + achievementCounts.counter280,
         };
 
         if (isX01 && playerTurnsNewestFirst.length >= 1) {

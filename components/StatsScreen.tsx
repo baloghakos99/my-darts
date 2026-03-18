@@ -4,7 +4,7 @@ import { useGame } from '../context/GameContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList, LineChart, Line, CartesianGrid } from 'recharts';
-import { BarChart3, Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp, Info } from 'lucide-react';
+import { BarChart3, Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp, Info, Crown } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { GameMode } from '../types';
@@ -272,40 +272,57 @@ export const StatsScreen: React.FC = () => {
         { name: 'Losses', value: cricketGames - cricketWins }
     ] : [];
 
+    const leaderboard180 = allUsers
+      .map((u) => ({
+        id: u.id,
+        name: u.username || u.email,
+        counter180: typeof u.counter180 === 'number' ? u.counter180 : 0,
+      }))
+      .filter((p) => p.counter180 >= 1)
+      .sort((a, b) => {
+        if (b.counter180 !== a.counter180) return b.counter180 - a.counter180;
+        return a.name.localeCompare(b.name);
+      });
+
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
                     <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
             <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200">Your X01 Averages &amp; Records</h3>
-            <div className="grid grid-cols-2 gap-3">
-                {/* Paired avg cards — best (amber) + overall (blue) */}
-                {[
-                    { label: '9-dart Average', best: currentUser.best9DartAvg, overall: currentUser.overall9DartAvg },
-                    { label: '12-dart Average', best: currentUser.best12DartAvg, overall: currentUser.overall12DartAvg },
-                ].map(({ label, best, overall }) => (
-                    <div key={label} className="bg-slate-50 dark:bg-slate-800 rounded-lg p-4 space-y-2">
-                        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">{label}</div>
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <div className="text-xl md:text-2xl font-bold font-mono text-amber-500">{best != null ? best.toFixed(1) : '—'}</div>
-                                <div className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Best</div>
-                            </div>
-                            <div>
-                                <div className="text-xl md:text-2xl font-bold font-mono text-blue-500">{overall != null ? overall.toFixed(1) : '—'}</div>
-                                <div className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Overall</div>
+            <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                    {/* Paired avg cards — best (amber) + overall (blue) */}
+                    {[
+                        { label: '9-dart Average', best: currentUser.best9DartAvg, overall: currentUser.overall9DartAvg },
+                        { label: '12-dart Average', best: currentUser.best12DartAvg, overall: currentUser.overall12DartAvg },
+                    ].map(({ label, best, overall }) => (
+                        <div key={label} className="bg-slate-50 dark:bg-slate-800 rounded-lg p-4 space-y-2">
+                            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">{label}</div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <div className="text-xl md:text-2xl font-bold font-mono text-amber-500">{best != null ? best.toFixed(1) : '—'}</div>
+                                    <div className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Best</div>
+                                </div>
+                                <div>
+                                    <div className="text-xl md:text-2xl font-bold font-mono text-blue-500">{overall != null ? overall.toFixed(1) : '—'}</div>
+                                    <div className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Overall</div>
+                                </div>
                             </div>
                         </div>
-                    </div>
-                ))}
+                    ))}
+                </div>
+
                 {/* Single-value record cards */}
-                {[
-                    { label: 'Highest Throw', value: currentUser.allTimeHighestThrow },
-                    { label: 'Highest Checkout', value: currentUser.allTimeHighestCheckout },
-                ].map(({ label, value }) => (
-                    <div key={label} className="bg-slate-50 dark:bg-slate-800 rounded-lg p-4">
-                        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 whitespace-nowrap">{label}</div>
-                        <div className="text-xl md:text-2xl font-bold font-mono text-green-600">{value ?? '—'}</div>
-                    </div>
-                ))}
+                <div className="grid grid-cols-2 gap-3">
+                    {[
+                        { label: 'Highest Throw', value: currentUser.allTimeHighestThrow },
+                        { label: 'Highest Checkout', value: currentUser.allTimeHighestCheckout },
+                    ].map(({ label, value }) => (
+                        <div key={label} className="bg-slate-50 dark:bg-slate-800 rounded-lg p-4">
+                            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 whitespace-nowrap">{label}</div>
+                            <div className="text-xl md:text-2xl font-bold font-mono text-green-600">{value ?? '—'}</div>
+                        </div>
+                    ))}
+                </div>
             </div>
         </div>
         <div className="grid md:grid-cols-2 gap-6">
@@ -608,6 +625,42 @@ export const StatsScreen: React.FC = () => {
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+
+        {leaderboard180.length > 0 && (
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+            <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200 text-center">180s Leaderboard</h3>
+            <div className="space-y-2">
+              {leaderboard180.map((p, idx) => (
+                <div
+                  key={p.id}
+                  className={`flex items-center justify-between rounded-lg px-3 py-2 ${p.id === currentUser.id ? 'bg-green-50 dark:bg-green-900/20' : 'bg-slate-50 dark:bg-slate-800/50'}`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={`w-9 h-9 rounded-full flex items-center justify-center relative ${p.id === currentUser.id ? 'bg-green-600' : 'bg-slate-200 dark:bg-slate-700'}`}>
+                      {idx === 0 && (
+                        <Crown
+                          size={14}
+                          className="absolute -top-1 -right-1 text-yellow-500"
+                        />
+                      )}
+                      <div className="flex flex-col items-center leading-none">
+                        <Medal
+                          size={18}
+                          className={`${
+                            p.id === currentUser.id ? 'text-white' : 'text-green-700 dark:text-green-300'
+                          }`}
+                        />
+                        <span className={`text-[10px] font-bold ${p.id === currentUser.id ? 'text-white' : 'text-slate-800 dark:text-slate-100'}`}>180</span>
+                      </div>
+                    </div>
+                    <div className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{p.name}</div>
+                  </div>
+                  <div className="text-sm font-mono font-bold text-green-700 dark:text-green-300 tabular-nums">x{p.counter180}</div>
+                </div>
+              ))}
             </div>
           </div>
         )}
