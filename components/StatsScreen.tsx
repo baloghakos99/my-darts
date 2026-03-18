@@ -1004,23 +1004,29 @@ export const StatsScreen: React.FC = () => {
                 </div>
             ) : (
                 <>
-                    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-x-auto">
-                        <table className="w-full text-sm min-w-[500px]">
+                    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm sm:overflow-x-auto">
+                        <table className="w-full text-xs sm:text-sm min-w-0 sm:min-w-[500px] table-fixed sm:table-auto">
                             <thead>
                                 <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-                                    <th className="sticky left-0 bg-slate-50 dark:bg-slate-800 p-3 text-left w-1/3">Player</th>
-                                    <th className="p-3 text-center">Tournaments</th>
-                                    <th className="p-3 text-center text-yellow-500">1st</th>
-                                    <th className="p-3 text-center text-slate-500">2nd</th>
-                                    <th className="p-3 text-center text-orange-500">3rd</th>
-                                    <th className="p-3 text-center relative">
+                                    <th className="sticky left-0 bg-slate-50 dark:bg-slate-800 px-1.5 py-2 sm:p-3 text-left w-[88px] sm:w-1/3">
+                                      <span className="truncate block">Player</span>
+                                    </th>
+                                    <th className="px-1.5 py-2 sm:p-3 text-center w-12 sm:w-auto">
+                                      <span className="sm:hidden">T</span>
+                                      <span className="hidden sm:inline">Tournaments</span>
+                                    </th>
+                                    <th className="px-1.5 py-2 sm:p-3 text-center text-yellow-500 w-10 sm:w-auto">1st</th>
+                                    <th className="px-1.5 py-2 sm:p-3 text-center text-slate-500 w-10 sm:w-auto">2nd</th>
+                                    <th className="px-1.5 py-2 sm:p-3 text-center text-orange-500 w-10 sm:w-auto">3rd</th>
+                                    <th className="px-1.5 py-2 sm:p-3 text-center relative w-14 sm:w-auto">
                                         <span
                                           className="inline-flex items-center gap-1 cursor-help"
                                           onMouseEnter={() => setMedalTooltipVisible(true)}
                                           onMouseLeave={() => setMedalTooltipVisible(false)}
                                         >
-                                          Medal point index
-                                          <Info size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />
+                                          <span className="sm:hidden">MPI</span>
+                                          <span className="hidden sm:inline">Medal point index</span>
+                                          <Info size={14} className="text-slate-400 dark:text-slate-500 shrink-0 hidden sm:inline" />
                                         </span>
                                         {medalTooltipVisible && (
                                           <div
@@ -1042,12 +1048,14 @@ export const StatsScreen: React.FC = () => {
                                         key={stat.id}
                                         className={`border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : ''}`}
                                     >
-                                        <td className={`sticky left-0 p-3 font-medium text-slate-800 dark:text-slate-200 ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : 'bg-white dark:bg-slate-900'}`}>{stat.name}</td>
-                                        <td className="p-3 text-center font-mono text-slate-500 dark:text-slate-400">{stat.tournamentsPlayed}</td>
-                                        <td className="p-3 text-center font-bold text-lg font-mono text-yellow-500">{stat.podiums.first}</td>
-                                        <td className="p-3 text-center font-bold text-lg font-mono text-slate-500 dark:text-slate-400">{stat.podiums.second}</td>
-                                        <td className="p-3 text-center font-bold text-lg font-mono text-orange-500">{stat.podiums.third}</td>
-                                        <td className="p-3 text-center font-mono text-slate-600 dark:text-slate-300">
+                                        <td className={`sticky left-0 px-1.5 py-2 sm:p-3 font-medium text-slate-800 dark:text-slate-200 w-[88px] sm:w-auto ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : 'bg-white dark:bg-slate-900'}`}>
+                                          <span className="truncate block">{stat.name}</span>
+                                        </td>
+                                        <td className="px-1.5 py-2 sm:p-3 text-center font-mono tabular-nums text-slate-500 dark:text-slate-400">{stat.tournamentsPlayed}</td>
+                                        <td className="px-1.5 py-2 sm:p-3 text-center font-bold font-mono tabular-nums text-yellow-500">{stat.podiums.first}</td>
+                                        <td className="px-1.5 py-2 sm:p-3 text-center font-bold font-mono tabular-nums text-slate-500 dark:text-slate-400">{stat.podiums.second}</td>
+                                        <td className="px-1.5 py-2 sm:p-3 text-center font-bold font-mono tabular-nums text-orange-500">{stat.podiums.third}</td>
+                                        <td className="px-1.5 py-2 sm:p-3 text-center font-mono tabular-nums text-slate-600 dark:text-slate-300">
                                             {stat.tournamentsPlayed === 0
                                                 ? '—'
                                                 : stat.medalIndex.toFixed(2)}
@@ -1067,7 +1075,7 @@ export const StatsScreen: React.FC = () => {
                           <ResponsiveContainer width="100%" height="100%">
                             <LineChart
                               data={placementSeries}
-                              margin={{ top: 10, right: 16, left: 0, bottom: 24 }}
+                              margin={{ top: 10, right: 12, left: -8, bottom: 24 }}
                             >
                               <CartesianGrid
                                 strokeDasharray="3 3"
@@ -1091,6 +1099,7 @@ export const StatsScreen: React.FC = () => {
                                 reversed
                                 allowDecimals={false}
                                 tickFormatter={(v) => `#${v}`}
+                                width={32}
                                 tick={{
                                   fontSize: 10,
                                   fill: chartColors.tick,
@@ -1133,7 +1142,7 @@ export const StatsScreen: React.FC = () => {
                           <ResponsiveContainer width="100%" height="100%">
                             <LineChart
                               data={avg12Series}
-                              margin={{ top: 10, right: 16, left: 0, bottom: 24 }}
+                              margin={{ top: 10, right: 12, left: -8, bottom: 24 }}
                             >
                               <CartesianGrid
                                 strokeDasharray="3 3"
@@ -1155,6 +1164,7 @@ export const StatsScreen: React.FC = () => {
                                 type="number"
                                 domain={['dataMin', 'dataMax']}
                                 allowDecimals
+                                width={40}
                                 tickFormatter={(v) =>
                                   typeof v === 'number' ? v.toFixed(1) : v
                                 }

@@ -313,35 +313,39 @@ export const TournamentScreen: React.FC = () => {
       {/* Standings */}
       {format === 'league' ? (
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
-          <div className="bg-slate-50 dark:bg-slate-800 p-3 border-b border-slate-100 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 text-sm uppercase sticky top-0 z-20">
+          <div className="bg-slate-50 dark:bg-slate-800 p-2 sm:p-3 border-b border-slate-100 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 text-xs sm:text-sm uppercase sticky top-0 z-20">
               Standings
           </div>
-          <div className="overflow-x-auto max-h-80 sm:max-h-none">
-            <table className="w-full min-w-[520px] text-sm">
+          {/* Avoid inner vertical scrolling; let the page scroll naturally */}
+          <div className="sm:overflow-x-auto">
+            <table className="w-full min-w-0 sm:min-w-[520px] text-xs sm:text-sm table-fixed sm:table-auto">
                 <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0 z-10">
                     <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-50 dark:border-slate-800">
-                        <th className="p-3 text-left">Rank</th>
-                        <th className="p-3 text-left">Player</th>
-                        <th className="p-3 text-center">Played</th>
-                        <th className="p-3 text-center text-green-600">Wins</th>
-                        <th className="p-3 text-center">9-dart avg</th>
-                        <th className="p-3 text-center">12-dart avg</th>
+                        <th className="px-1.5 py-2 sm:p-3 text-left w-8 sm:w-auto">#<span className="hidden sm:inline">ank</span></th>
+                        <th className="px-1.5 py-2 sm:p-3 text-left w-[72px] sm:w-auto">Player</th>
+                        <th className="p-2 sm:p-3 text-center w-10 sm:w-auto">P<span className="hidden sm:inline">layed</span></th>
+                        <th className="p-2 sm:p-3 text-center text-green-600 w-10 sm:w-auto">W<span className="hidden sm:inline">ins</span></th>
+                        <th className="hidden sm:table-cell p-2 sm:p-3 text-center w-14 sm:w-auto">9<span className="hidden sm:inline">-dart avg</span></th>
+                        <th className="p-2 sm:p-3 text-center w-14 sm:w-auto">12-dart avg.</th>
                     </tr>
                 </thead>
                 <tbody>
                     {stats.map((stat, idx) => (
                         <tr key={stat.playerId} className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                            <td className="p-3 font-mono text-slate-400 dark:text-slate-500 w-12">#{idx + 1}</td>
-                            <td className="p-3 font-medium flex items-center gap-2 text-slate-900 dark:text-slate-100">
-                               {idx === 0 && stat.wins > 0 && <Crown size={14} className="text-yellow-500" />} 
-                               {stat.name} 
+                            <td className="px-1.5 py-2 sm:p-3 font-mono tabular-nums text-slate-400 dark:text-slate-500 w-8 sm:w-auto">#{idx + 1}</td>
+                            <td className="px-1.5 py-2 sm:p-3 font-medium text-slate-900 dark:text-slate-100 w-[72px] sm:w-auto">
+                              <div className="flex items-center gap-1 min-w-0">
+                               {idx === 0 && stat.wins > 0 && <Crown size={12} className="text-yellow-500 sm:hidden" />}
+                               {idx === 0 && stat.wins > 0 && <Crown size={14} className="text-yellow-500 hidden sm:block" />}
+                               <span className="truncate">{stat.name}</span>
+                              </div>
                             </td>
-                            <td className="p-3 text-center text-slate-500 dark:text-slate-400">{stat.matchesPlayed}</td>
-                            <td className="p-3 text-center font-bold text-green-700 dark:text-green-400 text-lg">{stat.wins}</td>
-                            <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
+                            <td className="p-2 sm:p-3 text-center font-mono tabular-nums text-slate-500 dark:text-slate-400 w-10 sm:w-auto">{stat.matchesPlayed}</td>
+                            <td className="p-2 sm:p-3 text-center font-mono tabular-nums font-bold text-green-700 dark:text-green-400 w-10 sm:w-auto">{stat.wins}</td>
+                            <td className="hidden sm:table-cell p-2 sm:p-3 text-center font-mono tabular-nums text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 w-14 sm:w-auto">
                               {stat.tournamentAvg9 != null ? stat.tournamentAvg9.toFixed(1) : '—'}
                             </td>
-                            <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
+                            <td className="p-2 sm:p-3 text-center font-mono tabular-nums text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 w-14 sm:w-auto">
                               {stat.tournamentAvg12 != null ? stat.tournamentAvg12.toFixed(1) : '—'}
                             </td>
                         </tr>
