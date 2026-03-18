@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useGame } from '../context/GameContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList, LineChart, Line, CartesianGrid } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList, LineChart, Line, CartesianGrid, ReferenceLine, ReferenceArea } from 'recharts';
 import { BarChart3, Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp, Info, Crown } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -29,6 +29,13 @@ export const StatsScreen: React.FC = () => {
   const [friendProfiles, setFriendProfiles] = useState<any[]>([]);
   const [expandedTournamentId, setExpandedTournamentId] = useState<string | null>(null);
   const [medalTooltipVisible, setMedalTooltipVisible] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  // Wins/Losses period selector for the weekly/monthly charts in the overview tab.
+  // "month" => show weeks for one month (with month stepper)
+  // "year"  => show months for a year (filtering to months that have data)
+  const [winsLossesPeriod, setWinsLossesPeriod] = useState<'month' | 'year'>('month');
+  const [winsLossesSelectedMonthKey, setWinsLossesSelectedMonthKey] = useState<string>('');
+  const [winsLossesSelectedYear, setWinsLossesSelectedYear] = useState<number>(() => new Date().getFullYear());
 
   // Head to Head State
   const [h2hPlayer1, setH2hPlayer1] = useState<string>('');
@@ -50,6 +57,24 @@ export const StatsScreen: React.FC = () => {
 
     fetchFriendProfiles();
   }, [userProfile]);
+
+  useEffect(() => {
+    // Keep chart layout responsive without relying on Recharts internals.
+    const mql = window.matchMedia('(max-width: 640px)');
+    const onChange = () => setIsMobile(mql.matches);
+    onChange();
+
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', onChange);
+      return () => mql.removeEventListener('change', onChange);
+    }
+
+    // Safari fallback
+    // eslint-disable-next-line deprecation/deprecation
+    mql.addListener(onChange);
+    // eslint-disable-next-line deprecation/deprecation
+    return () => mql.removeListener(onChange);
+  }, []);
 
   const allUsers = useMemo(() => {
     if (!userProfile) return [];
@@ -283,6 +308,186 @@ export const StatsScreen: React.FC = () => {
         if (b.counter180 !== a.counter180) return b.counter180 - a.counter180;
         return a.name.localeCompare(b.name);
       });
+
+    // Weekly wins/losses for the logged-in user only (base data).
+    // Each match contributes exactly 1 point for either Wins (winner) or Losses (not winner).
+    // Output includes `weekTs` so we can slice by month/year.
+    const winsLossesByWeekBase = (() => {
+      const pad = (n: number) => String(n).padStart(2, '0');
+
+      const toWeekStart = (d: Date) => {
+        const weekStart = new Date(d);
+        const day = weekStart.getDay(); // 0=Sun, 1=Mon ... 6=Sat
+        const diff = (day === 0 ? -6 : 1) - day; // shift to Monday
+        weekStart.setDate(weekStart.getDate() + diff);
+        weekStart.setHours(0, 0, 0, 0);
+
+        const key = `${weekStart.getFullYear()}-${pad(weekStart.getMonth() + 1)}-${pad(weekStart.getDate())}`;
+        const label = weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+        return { key, label, ts: weekStart.getTime() };
+      };
+
+      const buckets = new Map<string, { weekTs: number; label: string; wins: number; losses: number }>();
+
+      const startDate = new Date(2026, 0, 1, 0, 0, 0, 0); // 2026-01-01 local time
+      const now = new Date();
+      const startWeek = toWeekStart(startDate);
+      const endWeek = toWeekStart(now);
+
+      // Pre-fill weekly buckets so the chart always extends to the current week.
+      // This prevents the last bar from stopping at the last match week.
+      let curWeekDate = new Date(startWeek.ts);
+      while (curWeekDate.getTime() <= endWeek.ts) {
+        const { key, label, ts } = toWeekStart(curWeekDate);
+        if (!buckets.has(key)) {
+          buckets.set(key, { weekTs: ts, label, wins: 0, losses: 0 });
+        }
+        curWeekDate.setDate(curWeekDate.getDate() + 7);
+      }
+
+      matchHistory
+        .filter((m) => m.mode !== GameMode.CRICKET)
+        .filter((m) => m.playerIds?.includes(currentUser.id))
+        .forEach((m) => {
+          const dateStr = m.date;
+          if (!dateStr) return;
+          const d = new Date(dateStr);
+          if (Number.isNaN(d.getTime())) return;
+
+          // Only include matches from the selected window start through the current week.
+          if (d.getTime() < startDate.getTime()) return;
+          if (d.getTime() > now.getTime()) return;
+
+          const winsInc = m.winnerId === currentUser.id ? 1 : 0;
+          const lossesInc = winsInc === 1 ? 0 : 1;
+
+          const { key, label, ts } = toWeekStart(d);
+          const existing = buckets.get(key);
+          if (existing) {
+            existing.wins += winsInc;
+            existing.losses += lossesInc;
+          } else {
+            buckets.set(key, { weekTs: ts, label, wins: winsInc, losses: lossesInc });
+          }
+        });
+
+      return Array.from(buckets.entries())
+        .map(([, v]) => v)
+        .sort((a, b) => a.weekTs - b.weekTs)
+        .filter(({ wins, losses }) => wins + losses > 0)
+        .map(({ weekTs, label, wins, losses }) => ({ weekTs, label, wins, losses }));
+    })();
+
+    const monthsWithData = (() => {
+      const byMonth = new Map<
+        string,
+        { key: string; monthStartTs: number; year: number; monthIndex: number; label: string }
+      >();
+
+      winsLossesByWeekBase.forEach((w) => {
+        const d = new Date(w.weekTs);
+        const year = d.getFullYear();
+        const monthIndex = d.getMonth(); // 0..11
+        const monthStart = new Date(year, monthIndex, 1, 0, 0, 0, 0);
+        const key = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+        if (!byMonth.has(key)) {
+          byMonth.set(key, {
+            key,
+            monthStartTs: monthStart.getTime(),
+            year,
+            monthIndex,
+            label: monthStart.toLocaleDateString(undefined, { month: 'short' }),
+          });
+        }
+      });
+
+      return Array.from(byMonth.values()).sort((a, b) => a.monthStartTs - b.monthStartTs);
+    })();
+
+    const yearsWithData = (() => {
+      const set = new Set<number>();
+      winsLossesByWeekBase.forEach((w) => set.add(new Date(w.weekTs).getFullYear()));
+      return Array.from(set.values()).sort((a, b) => a - b);
+    })();
+
+    const fallbackYear = yearsWithData.length ? yearsWithData[yearsWithData.length - 1] : winsLossesSelectedYear;
+    const selectedYear = yearsWithData.includes(winsLossesSelectedYear) ? winsLossesSelectedYear : fallbackYear;
+
+    const selectedMonthKey = (() => {
+      if (!monthsWithData.length) return '';
+      const hasState = winsLossesSelectedMonthKey && monthsWithData.some((m) => m.key === winsLossesSelectedMonthKey);
+      return hasState ? winsLossesSelectedMonthKey : monthsWithData[monthsWithData.length - 1].key;
+    })();
+
+    const selectedMonth = monthsWithData.find((m) => m.key === selectedMonthKey);
+    const monthStartTs = selectedMonth?.monthStartTs ?? 0;
+    const monthEndTs = selectedMonth
+      ? new Date(selectedMonth.year, selectedMonth.monthIndex + 1, 1, 0, 0, 0, 0).getTime()
+      : 0;
+
+    const weeksInSelectedMonth = winsLossesByWeekBase.filter(
+      (w) => w.weekTs >= monthStartTs && w.weekTs < monthEndTs
+    );
+
+    const monthsInSelectedYear = (() => {
+      const byMonth = new Map<
+        string,
+        { monthStartTs: number; label: string; wins: number; losses: number }
+      >();
+
+      winsLossesByWeekBase.forEach((w) => {
+        const d = new Date(w.weekTs);
+        const year = d.getFullYear();
+        if (year !== selectedYear) return;
+
+        const monthIndex = d.getMonth();
+        const monthStart = new Date(year, monthIndex, 1, 0, 0, 0, 0);
+        const key = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+        if (!byMonth.has(key)) {
+          byMonth.set(key, {
+            monthStartTs: monthStart.getTime(),
+            label: monthStart.toLocaleDateString(undefined, { month: 'short' }),
+            wins: 0,
+            losses: 0,
+          });
+        }
+        const bucket = byMonth.get(key)!;
+        bucket.wins += w.wins;
+        bucket.losses += w.losses;
+      });
+
+      return Array.from(byMonth.entries())
+        .map(([, v]) => v)
+        .sort((a, b) => a.monthStartTs - b.monthStartTs)
+        .filter((m) => m.wins + m.losses > 0)
+        .map((m) => ({
+          label: m.label,
+          wins: m.wins,
+          losses: m.losses,
+          monthStartTs: m.monthStartTs,
+        }));
+    })();
+
+    const barData = winsLossesPeriod === 'month' ? weeksInSelectedMonth : monthsInSelectedYear;
+
+    const barTotals = barData.reduce(
+      (acc: { wins: number; losses: number }, d: any) => ({
+        wins: acc.wins + (typeof d?.wins === 'number' ? d.wins : 0),
+        losses: acc.losses + (typeof d?.losses === 'number' ? d.losses : 0),
+      }),
+      { wins: 0, losses: 0 }
+    );
+    const winRatePercent =
+      barTotals.wins + barTotals.losses > 0
+        ? (barTotals.wins / (barTotals.wins + barTotals.losses)) * 100
+        : 0;
+
+    const lineData = barData.map((d: any) => ({
+      ...d,
+      // Win rate = wins / (wins + losses)
+      winLossRatio: d.wins + d.losses > 0 ? d.wins / (d.wins + d.losses) : 0,
+    }));
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
@@ -560,6 +765,313 @@ export const StatsScreen: React.FC = () => {
                 </div>
             </div>
         </div>
+
+        {barData.length > 0 && (
+          <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setWinsLossesPeriod('month')}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+                    winsLossesPeriod === 'month'
+                      ? 'bg-white dark:bg-slate-800 text-green-700 dark:text-green-300 border border-slate-200 dark:border-slate-700'
+                      : 'text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Month (weekly)
+                </button>
+                <button
+                  onClick={() => setWinsLossesPeriod('year')}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+                    winsLossesPeriod === 'year'
+                      ? 'bg-white dark:bg-slate-800 text-green-700 dark:text-green-300 border border-slate-200 dark:border-slate-700'
+                      : 'text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Year (monthly)
+                </button>
+              </div>
+
+              {winsLossesPeriod === 'month' && selectedMonth && monthsWithData.length > 1 && (
+                <div className="flex items-center gap-2">
+                  <button
+                    disabled={monthsWithData.findIndex((m) => m.key === selectedMonth.key) <= 0}
+                    className="disabled:opacity-50 disabled:cursor-not-allowed p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800"
+                    onClick={() => {
+                      const idx = monthsWithData.findIndex((m) => m.key === selectedMonth.key);
+                      const prev = monthsWithData[idx - 1];
+                      if (prev) setWinsLossesSelectedMonthKey(prev.key);
+                    }}
+                    aria-label="Previous month"
+                    title="Previous month"
+                  >
+                    &lt;
+                  </button>
+                  <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                    {selectedMonth.label}
+                  </div>
+                  <button
+                    disabled={monthsWithData.findIndex((m) => m.key === selectedMonth.key) >= monthsWithData.length - 1}
+                    className="disabled:opacity-50 disabled:cursor-not-allowed p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800"
+                    onClick={() => {
+                      const idx = monthsWithData.findIndex((m) => m.key === selectedMonth.key);
+                      const next = monthsWithData[idx + 1];
+                      if (next) setWinsLossesSelectedMonthKey(next.key);
+                    }}
+                    aria-label="Next month"
+                    title="Next month"
+                  >
+                    &gt;
+                  </button>
+                </div>
+              )}
+
+              {winsLossesPeriod === 'year' && (
+                <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">{selectedYear}</div>
+              )}
+            </div>
+
+            <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200 text-center">
+              Your Wins vs Losses
+            </h3>
+            <div className="text-sm font-semibold text-slate-600 dark:text-slate-300 text-center mb-4">
+              {winsLossesPeriod === 'month' && selectedMonth ? (
+                <>
+                  {selectedYear}, {selectedMonth.label}{' '}
+                  <span className="text-green-500">{barTotals.wins}</span>
+                  <span className="text-slate-600 dark:text-slate-300"> vs </span>
+                  <span className="text-red-400">{barTotals.losses}</span>
+                  <span className="text-slate-600 dark:text-slate-300"> {'('}</span>
+                  <span className="text-slate-900 dark:text-slate-100 font-bold">
+                    {winRatePercent.toFixed(1)}%
+                  </span>
+                  <span className="text-slate-600 dark:text-slate-300">{')'}</span>
+                </>
+              ) : (
+                <>
+                  {selectedYear}{' '}
+                  <span className="text-green-500">{barTotals.wins}</span>
+                  <span className="text-slate-600 dark:text-slate-300"> vs </span>
+                  <span className="text-red-400">{barTotals.losses}</span>
+                  <span className="text-slate-600 dark:text-slate-300"> {'('}</span>
+                  <span className="text-slate-900 dark:text-slate-100 font-bold">
+                    {winRatePercent.toFixed(1)}%
+                  </span>
+                  <span className="text-slate-600 dark:text-slate-300">{')'}</span>
+                </>
+              )}
+            </div>
+            <div className="h-72 w-full -mx-2 sm:mx-0">
+              <ResponsiveContainer
+                width="100%"
+                height="100%"
+                className="focus:outline-none focus-visible:outline-none"
+              >
+                <BarChart
+                  data={barData}
+                  margin={{ top: 10, right: 16, left: 0, bottom: 8 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke={isDarkMode ? '#1f2937' : '#e5e7eb'}
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    interval={Math.max(0, Math.floor(barData.length / 8) - 1)}
+                    angle={-20}
+                    textAnchor="end"
+                    height={44}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    allowDecimals={false}
+                    width={40}
+                  />
+                  <Tooltip
+                    cursor={{ fill: chartColors.cursor }}
+                    contentStyle={{
+                      backgroundColor: chartColors.tooltipBg,
+                      borderColor: chartColors.tooltipBorder,
+                    }}
+                    content={({ active, payload, label }) => {
+                      if (!active || !payload?.length) return null;
+                      const wins = payload.find((p: any) => p.dataKey === 'wins')?.value as number | undefined;
+                      const losses = payload.find((p: any) => p.dataKey === 'losses')?.value as number | undefined;
+
+                      return (
+                        <div
+                          style={{
+                            backgroundColor: chartColors.tooltipBg,
+                            borderColor: chartColors.tooltipBorder,
+                            color: chartColors.tooltipTitle,
+                          }}
+                          className="border rounded-lg shadow-md px-3 py-2 text-sm"
+                        >
+                          <p className="font-bold mb-1">{label}</p>
+                          <p className="text-green-500">
+                            Wins: <span className="font-bold">{typeof wins === 'number' ? wins : 0}</span>
+                          </p>
+                          <p className="text-red-400">
+                            Losses: <span className="font-bold">{typeof losses === 'number' ? losses : 0}</span>
+                          </p>
+                        </div>
+                      );
+                    }}
+                  />
+                  <Legend />
+                  <Bar
+                    dataKey="losses"
+                    name="Losses"
+                    fill="transparent"
+                    stroke="#ef4444"
+                    strokeWidth={2}
+                    stackId={isMobile ? 'winsLosses' : undefined}
+                    radius={isMobile ? [0, 0, 0, 0] : [4, 4, 0, 0]}
+                  >
+                    <LabelList
+                      dataKey="losses"
+                      position="center"
+                      formatter={(value: any) =>
+                        typeof value === 'number' && value > 0 ? value : ''
+                      }
+                      style={{ fill: '#ef4444', fontSize: 11, fontWeight: 700 }}
+                    />
+                  </Bar>
+                  <Bar
+                    dataKey="wins"
+                    name="Wins"
+                    fill="transparent"
+                    stroke="#16a34a"
+                    strokeWidth={2}
+                    stackId={isMobile ? 'winsLosses' : undefined}
+                    radius={[4, 4, 0, 0]} // round only the top corners
+                  >
+                    <LabelList
+                      dataKey="wins"
+                      position="center"
+                      formatter={(value: any) =>
+                        typeof value === 'number' && value > 0 ? value : ''
+                      }
+                      style={{ fill: '#16a34a', fontSize: 11, fontWeight: 700 }}
+                    />
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div className="h-56 w-full mt-4 -mx-2 sm:mx-0">
+              <ResponsiveContainer
+                width="100%"
+                height="100%"
+                className="focus:outline-none focus-visible:outline-none"
+              >
+                <LineChart
+                  data={lineData}
+                  margin={{ top: 10, right: 16, left: 0, bottom: 8 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke={isDarkMode ? '#1f2937' : '#e5e7eb'}
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    interval={Math.max(0, Math.floor(lineData.length / 8) - 1)}
+                    angle={-20}
+                    textAnchor="end"
+                    height={44}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    domain={[0, 1]}
+                    allowDecimals={false}
+                    ticks={[0, 0.25, 0.5, 0.75, 1]}
+                    width={50}
+                    tickFormatter={(v) => (typeof v === 'number' ? `${(v * 100).toFixed(0)}%` : v)}
+                  />
+                  {/* Color win-rate banding: red below 50%, green above 50%. */}
+                  <ReferenceArea
+                    x1="dataMin"
+                    x2="dataMax"
+                    y1={0}
+                    y2={0.5}
+                    fill="#ef4444"
+                    fillOpacity={0.08}
+                  />
+                  <ReferenceArea
+                    x1="dataMin"
+                    x2="dataMax"
+                    y1={0.5}
+                    y2={1}
+                    fill="#22c55e"
+                    fillOpacity={0.08}
+                  />
+                  <ReferenceLine
+                    y={0.5}
+                    stroke={isDarkMode ? '#64748b' : '#475569'}
+                    strokeDasharray="4 4"
+                    ifOverflow="extendDomain"
+                    label={{ value: '50%', position: 'insideTop', fill: chartColors.tick }}
+                  />
+                  <Tooltip
+                    cursor={{ stroke: chartColors.cursor }}
+                    contentStyle={{
+                      backgroundColor: chartColors.tooltipBg,
+                      borderColor: chartColors.tooltipBorder,
+                    }}
+                    content={({ active, payload }) => {
+                      if (!active || !payload?.length) return null;
+                      const d = payload[0].payload as any;
+                      const wins = typeof d?.wins === 'number' ? d.wins : 0;
+                      const losses = typeof d?.losses === 'number' ? d.losses : 0;
+
+                      const total = wins + losses;
+                      const ratioText =
+                        total > 0 ? `${(d.winLossRatio * 100).toFixed(1)}%` : '0.0%';
+
+                      return (
+                        <div
+                          style={{
+                            backgroundColor: chartColors.tooltipBg,
+                            borderColor: chartColors.tooltipBorder,
+                            color: chartColors.tooltipTitle,
+                          }}
+                          className="border rounded-lg shadow-md px-3 py-2 text-sm"
+                        >
+                          <p className="font-bold mb-1">{d.label}</p>
+                          <p className="text-slate-500">
+                            Win rate (W/(W+L)):{' '}
+                            <span className="font-bold" style={{ color: chartColors.tooltipTitle }}>
+                              {ratioText}
+                            </span>
+                          </p>
+                          <p className="text-green-500">
+                            Wins: <span className="font-bold">{wins}</span>
+                          </p>
+                          <p className="text-red-400">
+                            Losses: <span className="font-bold">{losses}</span>
+                          </p>
+                        </div>
+                      );
+                    }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="winLossRatio"
+                    stroke="#3b82f6"
+                    strokeWidth={2}
+                    dot={{ r: 3, strokeWidth: 1, fill: '#2563eb' }}
+                    activeDot={{ r: 5 }}
+                    isAnimationActive={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
 
         {averagesData.length > 0 && (
           <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
