@@ -151,7 +151,7 @@ export const StatsScreen: React.FC = () => {
         medalIndex,
       };
     })
-    .filter(s => s.tournamentsPlayed > 0);
+    .filter(s => s.podiums.first > 0 || s.podiums.second > 0 || s.podiums.third > 0);
 
     // Sort primarily by total medal points, then by medal point index,
     // then by individual medal counts as a final tiebreaker.
