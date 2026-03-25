@@ -18,6 +18,7 @@ export const SetupScreen: React.FC = () => {
     setupCheckoutMode: checkoutMode, setSetupCheckoutMode: setCheckoutMode,
     setupCricketMode: cricketMode, setSetupCricketMode: setCricketMode,
     setupIsTournament: isTournament, setSetupIsTournament: setIsTournament,
+    setupWinnerOnly: winnerOnly, setSetupWinnerOnly: setWinnerOnly,
     setupTournamentFormat: tournamentFormat, setSetupTournamentFormat: setTournamentFormat,
     setupCupGroupCount, setSetupCupGroupCount,
     setupCupPlayersPerGroup, setSetupCupPlayersPerGroup,
@@ -142,9 +143,17 @@ export const SetupScreen: React.FC = () => {
               advancingPerGroup: setupCupAdvancingPerGroup,
             }
           : undefined;
-      createTournament(matchPlayers, mode, checkoutMode, cricketMode, tournamentFormat as TournamentFormat, cupConfig);
+      createTournament(
+        matchPlayers,
+        mode,
+        checkoutMode,
+        cricketMode,
+        tournamentFormat as TournamentFormat,
+        cupConfig,
+        winnerOnly
+      );
     } else {
-      startMatch(matchPlayers, mode, checkoutMode, cricketMode);
+      startMatch(matchPlayers, mode, checkoutMode, cricketMode, winnerOnly);
     }
   };
 
@@ -194,6 +203,35 @@ export const SetupScreen: React.FC = () => {
           >
               <Medal size={14} /> Tournament
           </button>
+      </div>
+
+      {/* Winner-only (pub counter) Toggle */}
+      <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
+              <Crown size={16} />
+              Winner-only (pub counter)
+            </label>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Players pick the winner only. X01 averages will not be recorded.
+            </p>
+          </div>
+          <button
+            onClick={() => setWinnerOnly((v) => !v)}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 ${
+              winnerOnly ? 'bg-green-600' : 'bg-slate-200 dark:bg-slate-700'
+            }`}
+            role="switch"
+            aria-checked={winnerOnly}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition-transform ${
+                winnerOnly ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
       </div>
 
       {/* Tournament format selection */}

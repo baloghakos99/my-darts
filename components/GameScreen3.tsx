@@ -9,11 +9,12 @@ import { MatchFinishedScreen } from './MatchFinishedScreen';
 import { GameHeader } from './GameHeader';
 import { useAuth } from '../context/AuthContext';
 import { CheckoutSuggestion } from './CheckoutSuggestion';
+import { WinnerOnlyMatchPicker } from './WinnerOnlyMatchPicker';
 
 type GameViewMode = 'all-in-one' | 'tabs' | 'per-turn';
 
 export const GameScreen3: React.FC = () => {
-  const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder } = useGame();
+  const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder, selectWinnerOnly } = useGame();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
   const { userProfile, updateSettings, profileLoading } = useAuth();
@@ -101,7 +102,10 @@ export const GameScreen3: React.FC = () => {
   const turnStartScore = activeMatch.turnStartPlayers[activeMatch.currentTurnIndex]?.currentScore;
   const isBust = activeMatch.mode !== GameMode.CRICKET && checkX01Bust(turnStartScore, activeMatch.currentTurnHits, activeMatch.checkoutMode);
   
-  const isInputDisabled = turnLimitReached || isBust;
+  const winnerOnlyMode = !!activeMatch.winnerOnly;
+  const winnerOnlyActive = winnerOnlyMode && !activeMatch.isFinished;
+
+  const isInputDisabled = winnerOnlyActive || turnLimitReached || isBust;
   const showTurnFeedback =
     activeMatch.currentTurnHits.length > 0 ||
     isBust ||
@@ -129,12 +133,39 @@ export const GameScreen3: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isInputDisabled, activeMatch.isFinished]);
 
+  if (winnerOnlyActive) {
+    return (
+      <div className="flex flex-col h-full max-w-5xl mx-auto p-2 sm:p-4">
+        <GameHeader
+          modeLabel={modeLabel}
+          activeMatch={activeMatch}
+          isMenuOpen={isMenuOpen}
+          setIsMenuOpen={setIsMenuOpen}
+          restartGame={restartGame}
+          rotatePlayerOrder={rotatePlayerOrder}
+          quitGame={quitGame}
+        />
+        <WinnerOnlyMatchPicker
+          players={activeMatch.players}
+          matchPlayerProfiles={matchPlayerProfiles}
+          onSelectWinner={selectWinnerOnly}
+        />
+      </div>
+    );
+  }
+
   // Win state
   if (activeMatch.isFinished) {
     const winner = matchPlayerProfiles.find(p => p.id === activeMatch.winnerId);
-    const rankedPlayers = [...activeMatch.players].sort((a, b) => {
-        return a.currentScore - b.currentScore;
-    });
+    const rankedPlayers = winnerOnlyMode && activeMatch.winnerId
+      ? (() => {
+          const winnerPlayer = activeMatch.players.find((p) => p.playerId === activeMatch.winnerId);
+          const rest = activeMatch.players.filter((p) => p.playerId !== activeMatch.winnerId);
+          return winnerPlayer ? [winnerPlayer, ...rest] : activeMatch.players;
+        })()
+      : [...activeMatch.players].sort((a, b) => {
+          return a.currentScore - b.currentScore;
+        });
 
     return (
       <MatchFinishedScreen
@@ -144,6 +175,7 @@ export const GameScreen3: React.FC = () => {
         endMatch={endMatch}
         undoLastHit={undoLastHit}
         isTournamentMatch={!!activeMatch.tournamentId}
+        winnerOnlyMode={winnerOnlyMode}
       />
     );
   }

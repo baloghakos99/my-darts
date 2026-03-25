@@ -28,14 +28,21 @@ interface GameContextType {
   activeTournament: Tournament | null;
   tournamentHistory: Tournament[];
   
-  startMatch: (players: any[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => void;
+  startMatch: (
+    players: any[],
+    mode: GameMode,
+    checkoutMode: CheckoutMode,
+    cricketMode: CricketMode,
+    winnerOnly: boolean
+  ) => void;
   createTournament: (
     players: any[],
     mode: GameMode,
     checkoutMode: CheckoutMode,
     cricketMode: CricketMode,
     format?: TournamentFormat,
-    cupConfig?: { groupCount: number; playersPerGroup: number; advancingPerGroup: number }
+    cupConfig?: { groupCount: number; playersPerGroup: number; advancingPerGroup: number },
+    winnerOnly?: boolean
   ) => void;
   startTournamentMatch: (matchId: string) => void;
   finishAndSaveTournament: () => void;
@@ -45,6 +52,7 @@ interface GameContextType {
   
   addHit: (hit: Hit) => void;
   undoLastHit: () => void;
+  selectWinnerOnly: (winnerId: string) => void;
   nextPlayer: () => void;
   rewindToPreviousTurn: () => void;
   restartGame: () => void;
@@ -74,6 +82,9 @@ interface GameContextType {
   setSetupCricketMode: (mode: CricketMode) => void;
   setupIsTournament: boolean;
   setSetupIsTournament: (v: boolean) => void;
+
+  setupWinnerOnly: boolean;
+  setSetupWinnerOnly: React.Dispatch<React.SetStateAction<boolean>>;
 
   setupTournamentFormat: TournamentFormat;
   setSetupTournamentFormat: (format: TournamentFormat) => void;
@@ -125,6 +136,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   const [setupCheckoutMode, setSetupCheckoutMode] = useState<CheckoutMode>('Double');
   const [setupCricketMode, setSetupCricketMode] = useState<CricketMode>('CutThroat');
   const [setupIsTournament, setSetupIsTournament] = useState(false);
+  const [setupWinnerOnly, setSetupWinnerOnly] = useState<boolean>(false);
   const [setupTournamentFormat, setSetupTournamentFormat] = useState<TournamentFormat>('league');
   const [setupCupGroupCount, setSetupCupGroupCount] = useState<number>(2);
   const [setupCupPlayersPerGroup, setSetupCupPlayersPerGroup] = useState<number>(2);
@@ -290,7 +302,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
   // --- Game Logic (Matches) ---
 
-  const startMatch = (players: any[], mode: GameMode, checkoutMode: CheckoutMode, cricketMode: CricketMode) => {
+  const startMatch = (
+    players: any[],
+    mode: GameMode,
+    checkoutMode: CheckoutMode,
+    cricketMode: CricketMode,
+    winnerOnly: boolean
+  ) => {
     // Player profiles will be fetched by the useEffect hook.
     // We just need the IDs to create the match structure.
     const initialScore = mode === GameMode.CRICKET ? 0 : parseInt(mode, 10);
@@ -316,6 +334,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       currentTurnHits: [],
       winnerId: null,
       isFinished: false,
+      winnerOnly: !!winnerOnly,
     };
 
     setActiveMatch(newMatch);
@@ -330,7 +349,29 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     const checkoutMode = activeMatch.checkoutMode;
     const cricketMode = activeMatch.cricketMode;
 
-    startMatch(playerIds, mode, checkoutMode, cricketMode);
+    startMatch(playerIds, mode, checkoutMode, cricketMode, !!activeMatch.winnerOnly);
+  };
+
+  const selectWinnerOnly = (winnerId: string) => {
+    if (!activeMatch) return;
+    if (!activeMatch.winnerOnly) return;
+
+    setActiveMatch((prev) => {
+      if (!prev) return prev;
+      if (!prev.winnerOnly) return prev;
+
+      const isParticipant = prev.players.some((p) => p.playerId === winnerId);
+      if (!isParticipant) return prev;
+
+      return {
+        ...prev,
+        winnerId,
+        isFinished: true, // Confirming (endMatch) happens from MatchFinishedScreen
+        // Ensure we never record turns in winner-only mode.
+        history: [],
+        currentTurnHits: [],
+      };
+    });
   };
 
   const restartGame = () => {
@@ -380,7 +421,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     checkoutMode: CheckoutMode,
     cricketMode: CricketMode,
     format?: TournamentFormat,
-    cupConfig?: { groupCount: number; playersPerGroup: number; advancingPerGroup: number }
+    cupConfig?: { groupCount: number; playersPerGroup: number; advancingPerGroup: number },
+    winnerOnly?: boolean
   ) => {
     const playerIds = players.map((p) => p.id);
     const participants = players.map((p) => ({ id: p.id, name: p.username || p.email }));
@@ -493,6 +535,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       matches,
       format: tournamentFormat,
       stage: tournamentStage,
+      winnerOnly: !!winnerOnly,
       ...(tournamentCupConfig ? { cupConfig: tournamentCupConfig } : {}),
       ...(tournamentGroups ? { groups: tournamentGroups } : {}),
     };
@@ -665,6 +708,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       currentTurnHits: [],
       winnerId: null,
       isFinished: false,
+      winnerOnly: !!activeTournament.winnerOnly,
       
       tournamentId: activeTournament.id,
       tournamentMatchId: tMatch.id
@@ -996,7 +1040,23 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   };
 
   const undoLastHit = () => {
-    if (!activeMatch || activeMatch.currentTurnHits.length === 0) return;
+    if (!activeMatch) return;
+
+    if (activeMatch.winnerOnly && activeMatch.isFinished) {
+      setActiveMatch((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          winnerId: null,
+          isFinished: false,
+          history: [],
+          currentTurnHits: [],
+        };
+      });
+      return;
+    }
+
+    if (activeMatch.currentTurnHits.length === 0) return;
     
     const newHits = [...activeMatch.currentTurnHits];
     newHits.pop(); // Remove the last hit
@@ -1167,17 +1227,26 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   const endMatch = async (rematch = false) => {
     if (!activeMatch) return;
 
-    // The winning turn is created in nextPlayer() but NOT added to history before endMatch()
-    // is called. Reconstruct it here so all calculations and saves include it.
-    const winningPlayer = activeMatch.players[activeMatch.currentTurnIndex];
-    const winningTurn: Turn = {
-      playerId: winningPlayer.playerId,
-      hits: activeMatch.currentTurnHits,
-      startScore: activeMatch.turnStartPlayers[activeMatch.currentTurnIndex].currentScore,
-      turnStartPlayers: activeMatch.turnStartPlayers,
-      isBust: false,
-    };
-    const fullHistory = [winningTurn, ...activeMatch.history];
+    const isWinnerOnly = !!activeMatch.winnerOnly;
+
+    // In winner-only mode we must not create fake turns, otherwise X01 averages become 0 and
+    // can drag down players' overall averages.
+    const fullHistory: Turn[] = isWinnerOnly
+      ? activeMatch.history ?? []
+      : (() => {
+          // The winning turn is created in nextPlayer() but NOT added to history before endMatch()
+          // is called. Reconstruct it here so all calculations and saves include it.
+          const winningPlayer = activeMatch.players[activeMatch.currentTurnIndex];
+          const winningTurn: Turn = {
+            playerId: winningPlayer.playerId,
+            hits: activeMatch.currentTurnHits,
+            startScore:
+              activeMatch.turnStartPlayers[activeMatch.currentTurnIndex].currentScore,
+            turnStartPlayers: activeMatch.turnStartPlayers,
+            isBust: false,
+          };
+          return [winningTurn, ...activeMatch.history];
+        })();
 
     // --- Achievement counters to persist on player profiles ---
     // These are derived from the match turn history and then written into each player's
@@ -1361,13 +1430,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     <GameContext.Provider value={{ 
         activeMatch, activeTournament, tournamentHistory,
         startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, startCupKnockoutStage, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
-        addHit, undoLastHit, nextPlayer, matchHistory, endMatch, resumeMatch, 
+        addHit, undoLastHit, selectWinnerOnly, nextPlayer, matchHistory, endMatch, resumeMatch, 
         exportData, matchPlayerProfiles,
         setupPlayers, setSetupPlayers,
         setupMode, setSetupMode,
         setupCheckoutMode, setSetupCheckoutMode,
         setupCricketMode, setSetupCricketMode,
         setupIsTournament, setSetupIsTournament,
+        setupWinnerOnly, setSetupWinnerOnly,
         setupTournamentFormat, setSetupTournamentFormat,
         setupCupGroupCount, setSetupCupGroupCount,
         setupCupPlayersPerGroup, setSetupCupPlayersPerGroup,

@@ -14,6 +14,7 @@ interface MatchFinishedScreenProps {
   endMatch: (rematch?: boolean) => void | Promise<void>;
   undoLastHit: () => void;
   isTournamentMatch: boolean;
+  winnerOnlyMode?: boolean;
 }
 
 export const MatchFinishedScreen: React.FC<MatchFinishedScreenProps> = ({
@@ -23,6 +24,7 @@ export const MatchFinishedScreen: React.FC<MatchFinishedScreenProps> = ({
   endMatch,
   undoLastHit,
   isTournamentMatch,
+  winnerOnlyMode,
 }) => {
   const [loadingAction, setLoadingAction] = useState<'rematch' | 'finish' | null>(null);
   const isLoading = loadingAction !== null;
@@ -59,7 +61,9 @@ export const MatchFinishedScreen: React.FC<MatchFinishedScreenProps> = ({
                             <span className="font-mono text-slate-400 dark:text-slate-500 text-sm">#{i + 1}</span>
                             <span className={`font-medium ${i === 0 ? 'text-green-600 font-bold' : 'text-slate-700 dark:text-slate-300'}`}>{pName}</span>
                         </div>
-                        <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{p.currentScore}</span>
+                        {!winnerOnlyMode && (
+                          <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{p.currentScore}</span>
+                        )}
                     </div>
                 );
             })}
@@ -71,7 +75,14 @@ export const MatchFinishedScreen: React.FC<MatchFinishedScreenProps> = ({
               </Button>
             )}
             <Button size="lg" variant="outline" onClick={() => handleEndMatch()} disabled={isLoading} className="w-full">
-              {loadingAction === 'finish' ? <span className="inline-flex items-center gap-2"><Loader2 className="h-5 w-5 animate-spin" />Loading…</span> : 'Finish Match'}
+              {loadingAction === 'finish' ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  Loading…
+                </span>
+              ) : (
+                winnerOnlyMode ? 'Confirm winner' : 'Finish Match'
+              )}
             </Button>
             <Button size="lg" variant="ghost" onClick={undoLastHit} disabled={isLoading} className="w-full text-slate-600">Go Back & Edit</Button>
         </div>

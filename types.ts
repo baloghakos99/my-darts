@@ -70,6 +70,13 @@ export interface Match {
   currentTurnHits: Hit[]; // Hits in the current active turn
   winnerId: string | null;
   isFinished: boolean;
+
+  /**
+   * Winner-only mode (e.g. pub counter):
+   * players do not enter per-turn scores; they only pick the winner.
+   * X01 averaging/stat updates are skipped for this match.
+   */
+  winnerOnly?: boolean;
   
   // Tournament context (optional)
   tournamentId?: string;
@@ -119,6 +126,11 @@ export interface Tournament {
   matches: TournamentMatch[];
   dateCreated: string;
   dateFinished?: string;
+
+  /**
+   * Winner-only mode flag that gets copied onto each tournament match.
+   */
+  winnerOnly?: boolean;
   /**
    * Optional tournament format and stage.
    * Legacy tournaments without these fields are treated as a simple league.

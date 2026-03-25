@@ -67,6 +67,7 @@ export const TournamentScreen: React.FC = () => {
   if (!activeTournament) return null;
 
   const format: TournamentFormat = activeTournament.format ?? 'league';
+  const hideAverages = !!activeTournament.winnerOnly;
   const tournamentStage: TournamentStage =
     activeTournament.stage ?? (format === 'cup' ? 'groups' : 'league');
 
@@ -325,8 +326,12 @@ export const TournamentScreen: React.FC = () => {
                         <th className="px-1.5 py-2 sm:p-3 text-left w-[72px] sm:w-auto">Player</th>
                         <th className="p-2 sm:p-3 text-center w-10 sm:w-auto">P<span className="hidden sm:inline">layed</span></th>
                         <th className="p-2 sm:p-3 text-center text-green-600 w-10 sm:w-auto">W<span className="hidden sm:inline">ins</span></th>
-                        <th className="hidden sm:table-cell p-2 sm:p-3 text-center w-14 sm:w-auto">9<span className="hidden sm:inline">-dart avg</span></th>
-                        <th className="p-2 sm:p-3 text-center w-14 sm:w-auto">12-dart avg.</th>
+                        {!hideAverages && (
+                          <>
+                            <th className="hidden sm:table-cell p-2 sm:p-3 text-center w-14 sm:w-auto">9<span className="hidden sm:inline">-dart avg</span></th>
+                            <th className="p-2 sm:p-3 text-center w-14 sm:w-auto">12-dart avg.</th>
+                          </>
+                        )}
                     </tr>
                 </thead>
                 <tbody>
@@ -342,12 +347,16 @@ export const TournamentScreen: React.FC = () => {
                             </td>
                             <td className="p-2 sm:p-3 text-center font-mono tabular-nums text-slate-500 dark:text-slate-400 w-10 sm:w-auto">{stat.matchesPlayed}</td>
                             <td className="p-2 sm:p-3 text-center font-mono tabular-nums font-bold text-green-700 dark:text-green-400 w-10 sm:w-auto">{stat.wins}</td>
-                            <td className="hidden sm:table-cell p-2 sm:p-3 text-center font-mono tabular-nums text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 w-14 sm:w-auto">
-                              {stat.tournamentAvg9 != null ? stat.tournamentAvg9.toFixed(1) : '—'}
-                            </td>
-                            <td className="p-2 sm:p-3 text-center font-mono tabular-nums text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 w-14 sm:w-auto">
-                              {stat.tournamentAvg12 != null ? stat.tournamentAvg12.toFixed(1) : '—'}
-                            </td>
+                            {!hideAverages && (
+                              <>
+                                <td className="hidden sm:table-cell p-2 sm:p-3 text-center font-mono tabular-nums text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 w-14 sm:w-auto">
+                                  {stat.tournamentAvg9 != null ? stat.tournamentAvg9.toFixed(1) : '—'}
+                                </td>
+                                <td className="p-2 sm:p-3 text-center font-mono tabular-nums text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 w-14 sm:w-auto">
+                                  {stat.tournamentAvg12 != null ? stat.tournamentAvg12.toFixed(1) : '—'}
+                                </td>
+                              </>
+                            )}
                         </tr>
                     ))}
                 </tbody>
@@ -405,8 +414,12 @@ export const TournamentScreen: React.FC = () => {
                         <th className="p-2 text-left">Player</th>
                         <th className="p-2 text-center">P</th>
                         <th className="p-2 text-center">W</th>
-                        <th className="p-2 text-center">9-dart</th>
-                        <th className="p-2 text-center">12-dart</th>
+                            {!hideAverages && (
+                              <>
+                                <th className="p-2 text-center">9-dart</th>
+                                <th className="p-2 text-center">12-dart</th>
+                              </>
+                            )}
                       </tr>
                     </thead>
                     <tbody>
@@ -422,12 +435,16 @@ export const TournamentScreen: React.FC = () => {
                           <td className="p-2 text-center font-bold text-green-700 dark:text-green-400">
                             {s.wins}
                           </td>
-                          <td className="p-2 text-center font-mono text-[11px] text-slate-600 dark:text-slate-300">
-                            {s.tournamentAvg9 != null ? s.tournamentAvg9.toFixed(1) : '—'}
-                          </td>
-                          <td className="p-2 text-center font-mono text-[11px] text-slate-600 dark:text-slate-300">
-                            {s.tournamentAvg12 != null ? s.tournamentAvg12.toFixed(1) : '—'}
-                          </td>
+                              {!hideAverages && (
+                                <>
+                                  <td className="p-2 text-center font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                                    {s.tournamentAvg9 != null ? s.tournamentAvg9.toFixed(1) : '—'}
+                                  </td>
+                                  <td className="p-2 text-center font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                                    {s.tournamentAvg12 != null ? s.tournamentAvg12.toFixed(1) : '—'}
+                                  </td>
+                                </>
+                              )}
                         </tr>
                       ))}
                     </tbody>
@@ -542,8 +559,12 @@ export const TournamentScreen: React.FC = () => {
                       <th className="p-3 text-left">Player</th>
                       <th className="p-3 text-center">Played</th>
                       <th className="p-3 text-center text-green-600">Wins</th>
-                      <th className="p-3 text-center">9-dart avg</th>
-                      <th className="p-3 text-center">12-dart avg</th>
+                      {!hideAverages && (
+                        <>
+                          <th className="p-3 text-center">9-dart avg</th>
+                          <th className="p-3 text-center">12-dart avg</th>
+                        </>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -564,12 +585,16 @@ export const TournamentScreen: React.FC = () => {
                         <td className="p-3 text-center font-bold text-green-700 dark:text-green-400 text-lg">
                           {stat.wins}
                         </td>
-                        <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
-                          {stat.tournamentAvg9 != null ? stat.tournamentAvg9.toFixed(1) : '—'}
-                        </td>
-                        <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
-                          {stat.tournamentAvg12 != null ? stat.tournamentAvg12.toFixed(1) : '—'}
-                        </td>
+                        {!hideAverages && (
+                          <>
+                            <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
+                              {stat.tournamentAvg9 != null ? stat.tournamentAvg9.toFixed(1) : '—'}
+                            </td>
+                            <td className="p-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
+                              {stat.tournamentAvg12 != null ? stat.tournamentAvg12.toFixed(1) : '—'}
+                            </td>
+                          </>
+                        )}
                       </tr>
                     ))}
                   </tbody>
