@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useGame } from '../context/GameContext';
 import { GameMode, MatchSummary, Turn, TournamentFormat, TournamentStage } from '../types';
 import { Button } from './Button';
-import { Trophy, Play, CheckCircle2, Calendar, Trash2, Crown } from 'lucide-react';
+import { Trophy, Play, CheckCircle2, Calendar, Trash2, Crown, ArrowLeftRight } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
@@ -44,8 +44,9 @@ const computeX01TurnAveragesForSummary = (summary: MatchSummary, playerId: strin
 };
 
 export const TournamentScreen: React.FC = () => {
-  const { activeTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, startCupKnockoutStage, quitTournament, matchHistory } = useGame();
+  const { activeTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, startCupKnockoutStage, switchTournamentMatchWinner, quitTournament, matchHistory } = useGame();
   const [participantProfiles, setParticipantProfiles] = useState<any[]>([]);
+  const [switchModalMatch, setSwitchModalMatch] = useState<{ matchId: string; currentWinnerName: string; newWinnerId: string; newWinnerName: string } | null>(null);
 
   useEffect(() => {
     const fetchProfiles = async () => {
@@ -739,6 +740,8 @@ export const TournamentScreen: React.FC = () => {
                     const p1Name = getPlayerName(match.player1Id);
                     const p2Name = getPlayerName(match.player2Id);
                     const winnerName = getPlayerName(match.winnerId || '');
+                    const otherPlayerId = match.winnerId === match.player1Id ? match.player2Id : match.player1Id;
+                    const otherPlayerName = match.winnerId === match.player1Id ? p2Name : p1Name;
                     return (
                         <div key={match.id} className="bg-slate-50 dark:bg-slate-800 p-3 rounded border border-slate-100 dark:border-slate-700 flex justify-between items-center mb-2 text-sm">
                             <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
@@ -746,13 +749,60 @@ export const TournamentScreen: React.FC = () => {
                                 <span className="text-slate-300 dark:text-slate-600 text-xs">vs</span>
                                 <span className={match.winnerId === match.player2Id ? 'font-bold text-green-700 dark:text-green-400' : ''}>{p2Name}</span>
                             </div>
-                            <div className="flex items-center gap-1 text-green-600 dark:text-green-400 text-xs font-bold">
-                                Winner: {winnerName} <CheckCircle2 size={12} />
+                            <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-1 text-green-600 dark:text-green-400 text-xs font-bold">
+                                    Winner: {winnerName} <CheckCircle2 size={12} />
+                                </div>
+                                {hideAverages && (
+                                    <button
+                                        onClick={() => setSwitchModalMatch({
+                                            matchId: match.id,
+                                            currentWinnerName: winnerName,
+                                            newWinnerId: otherPlayerId,
+                                            newWinnerName: otherPlayerName,
+                                        })}
+                                        className="p-1.5 rounded-md bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 transition-colors"
+                                        title="Switch winner"
+                                    >
+                                        <ArrowLeftRight size={14} />
+                                    </button>
+                                )}
                             </div>
                         </div>
                     );
                 })}
              </div>
+        </div>
+      )}
+
+      {/* Switch Winner Confirmation Modal */}
+      {switchModalMatch && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-xl max-w-sm w-full p-6">
+            <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-3">
+              Switch Winner?
+            </h3>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mb-6">
+              Change the winner from <span className="font-semibold text-slate-800 dark:text-slate-100">{switchModalMatch.currentWinnerName}</span> to <span className="font-semibold text-green-600 dark:text-green-400">{switchModalMatch.newWinnerName}</span>?
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setSwitchModalMatch(null)}
+                className="flex-1 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  switchTournamentMatchWinner(switchModalMatch.matchId, switchModalMatch.newWinnerId);
+                  setSwitchModalMatch(null);
+                }}
+                className="flex-1 px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white transition-colors font-medium"
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

@@ -48,6 +48,7 @@ interface GameContextType {
   finishAndSaveTournament: () => void;
   generateTiebreakerMatches: (playerIds: string[]) => void;
   startCupKnockoutStage: () => void;
+  switchTournamentMatchWinner: (tournamentMatchId: string, newWinnerId: string) => void;
   quitTournament: () => void;
   
   addHit: (hit: Hit) => void;
@@ -670,6 +671,49 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       });
     } catch (e) {
       console.error('Error starting cup knockout stage:', e);
+    }
+  };
+
+  const switchTournamentMatchWinner = async (tournamentMatchId: string, newWinnerId: string) => {
+    if (!activeTournament) return;
+
+    const tMatch = activeTournament.matches.find(m => m.id === tournamentMatchId);
+    if (!tMatch || tMatch.status !== 'finished') return;
+
+    // Verify newWinnerId is one of the players in this match
+    if (newWinnerId !== tMatch.player1Id && newWinnerId !== tMatch.player2Id) return;
+
+    // Update the tournament's matches array
+    const updatedMatches = activeTournament.matches.map(m => {
+      if (m.id === tournamentMatchId) {
+        return { ...m, winnerId: newWinnerId };
+      }
+      return m;
+    });
+
+    try {
+      // Update tournament document
+      await updateDoc(doc(db, 'tournaments', activeTournament.id), { matches: updatedMatches });
+
+      // Also update the corresponding MatchSummary in the matches collection
+      const matchSummaryQuery = query(
+        collection(db, 'matches'),
+        where('tournamentId', '==', activeTournament.id),
+        where('tournamentMatchId', '==', tournamentMatchId),
+        limit(1)
+      );
+      const matchSnapshots = await getDocs(matchSummaryQuery);
+      if (!matchSnapshots.empty) {
+        const matchDoc = matchSnapshots.docs[0];
+        const matchData = matchDoc.data();
+        const newWinnerName = activeTournament.participants?.find(p => p.id === newWinnerId)?.name || 'Unknown';
+        await updateDoc(doc(db, 'matches', matchDoc.id), {
+          winnerId: newWinnerId,
+          winnerName: newWinnerName,
+        });
+      }
+    } catch (e) {
+      console.error("Error switching tournament match winner:", e);
     }
   };
 
@@ -1429,7 +1473,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   return (
     <GameContext.Provider value={{ 
         activeMatch, activeTournament, tournamentHistory,
-        startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, startCupKnockoutStage, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
+        startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, startCupKnockoutStage, switchTournamentMatchWinner, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
         addHit, undoLastHit, selectWinnerOnly, nextPlayer, matchHistory, endMatch, resumeMatch, 
         exportData, matchPlayerProfiles,
         setupPlayers, setSetupPlayers,
