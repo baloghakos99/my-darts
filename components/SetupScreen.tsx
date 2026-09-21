@@ -60,6 +60,11 @@ export const SetupScreen: React.FC = () => {
     }
   }, [isTournament]);
 
+  const matchesPlayed = useMemo(() => {
+    if (!userProfile?.id) return 0;
+    return matchHistory.filter((m) => m.playerIds?.includes(userProfile.id)).length;
+  }, [matchHistory, userProfile?.id]);
+
   // Keep basic defaults for cup config in sync with player count.
   const totalPlayers = matchPlayers.length;
 
@@ -566,9 +571,9 @@ export const SetupScreen: React.FC = () => {
       </div>
       
       {/* Mini stats preview */}
-      {!isTournament && matchHistory.length > 0 && (
+      {!isTournament && matchesPlayed > 0 && (
          <div className="pt-4 border-t border-slate-200 dark:border-slate-700 text-center">
-            <p className="text-xs text-slate-400 dark:text-slate-500">Matches played: {matchHistory.length}</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500">Matches played: {matchesPlayed}</p>
          </div>
       )}
     </div>
