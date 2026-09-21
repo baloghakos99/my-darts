@@ -14,6 +14,15 @@ export const calculateX01Remaining = (currentScore: number, hits: Hit[]): number
   return currentScore - turnTotal;
 };
 
+/** Scores that cannot be finished under double-out with ≤3 darts. */
+const IMPOSSIBLE_DOUBLE_OUTS = new Set([159, 162, 163, 165, 166, 168, 169]);
+
+/** True if `score` can be checked out under Double Out (2–170 except bogey numbers). */
+export const isValidDoubleOutCheckout = (score: number): boolean => {
+  if (score < 2 || score > 170) return false;
+  return !IMPOSSIBLE_DOUBLE_OUTS.has(score);
+};
+
 export const checkX01Bust = (startScore: number, hits: Hit[], checkoutMode: CheckoutMode = 'Any'): boolean => {
   const remaining = calculateX01Remaining(startScore, hits);
   
@@ -25,9 +34,16 @@ export const checkX01Bust = (startScore: number, hits: Hit[], checkoutMode: Chec
       // Cannot leave 1 (impossible to double out)
       if (remaining === 1) return true;
 
-      // If 0 reached, last dart MUST be a double
+      // If 0 reached, last dart MUST be a double (or a valid round-total checkout)
       if (remaining === 0) {
           const lastHit = hits[hits.length - 1];
+          if (!lastHit) return true;
+
+          // Round/per-turn input: one number for up to 3 darts — accept if start was checkable
+          if (lastHit.isTurnScore) {
+              return !isValidDoubleOutCheckout(startScore);
+          }
+
           // Note: In our app, Bull(50) is stored as value:25, multiplier:2. 
           // So checking multiplier === 2 covers D1-D20 and Bull.
           if (lastHit.multiplier !== 2) {

@@ -27,7 +27,7 @@ export const GameScreen3: React.FC = () => {
 
   const playerAverages = useMemo(() => {
     const averages: { [playerId: string]: number } = {};
-    activeMatch.players.forEach(player => {
+    activeMatch?.players.forEach(player => {
         const playerTurns = activeMatch.history.filter(turn => turn.playerId === player.playerId);
         if (playerTurns.length === 0) {
             averages[player.playerId] = 0;
@@ -76,24 +76,16 @@ export const GameScreen3: React.FC = () => {
     const score = parseInt(inputValue, 10);
     if (isNaN(score)) return;
 
-    const currentPlayerScore = activeMatch.players[activeMatch.currentTurnIndex].currentScore;
-    const isDoubleOut = activeMatch.checkoutMode === 'Double';
-    let value = score;
-    let multiplier: 1 | 2 | 3 = 1;
-
-    // FIX: Check for a valid double-out scenario.
-    // If the entered score matches the remaining points, is even, and <= 40 (and not 25),
-    // we can assume it was a valid double-out.
-    if (isDoubleOut && currentPlayerScore === score && score <= 40 && score % 2 === 0) {
-        value = score / 2;
-        multiplier = 2;
-    } else if (isDoubleOut && currentPlayerScore === 50 && score === 50) {
-        // Handle Bullseye out
-        value = 25;
-        multiplier = 2;
-    }
-
-    addHit({ value, multiplier, isBull: value === 25 && multiplier === 2, timestamp: Date.now() });
+    // Round mode records one combined visit total (up to 3 darts).
+    // Bust/checkout validation for Double Out uses isTurnScore so multi-dart
+    // finishes (e.g. 51 → 19 + D16) are accepted, not only single doubles/bull.
+    addHit({
+      value: score,
+      multiplier: 1,
+      isBull: false,
+      isTurnScore: true,
+      timestamp: Date.now(),
+    });
     setInputValue('');
   };
 
