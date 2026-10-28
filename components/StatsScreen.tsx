@@ -1805,7 +1805,7 @@ export const StatsScreen: React.FC = () => {
                                     <tr
                                         key={stat.id}
                                         className={`border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : ''}`}
-                                    >
+                                        >
                                         <td className={`sticky left-0 px-1.5 py-2 sm:p-3 font-medium text-slate-800 dark:text-slate-200 w-[88px] sm:w-auto ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : 'bg-white dark:bg-slate-900'}`}>
                                           <span className="truncate block">{stat.name}</span>
                                         </td>

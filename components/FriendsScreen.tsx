@@ -3,9 +3,13 @@ import { useAuth } from '../context/AuthContext';
 import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Button } from './Button';
-import { Trash2, RefreshCw } from 'lucide-react';
+import { Trash2, RefreshCw, ChevronRight } from 'lucide-react';
 
-export const FriendsScreen: React.FC = () => {
+interface FriendsScreenProps {
+  onViewFriendStats?: (friendProfile: any) => void;
+}
+
+export const FriendsScreen: React.FC<FriendsScreenProps> = ({ onViewFriendStats }) => {
   const { user, userProfile, sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend, refetchUserProfile } = useAuth();
   const [search, setSearch] = useState('');
   const [result, setResult] = useState<any | null>(null);
@@ -203,12 +207,21 @@ export const FriendsScreen: React.FC = () => {
           <h3 className="font-bold mb-2 text-slate-800 dark:text-slate-100">Friends</h3>
           {friendsProfiles.length === 0 && <div className="text-slate-400 dark:text-slate-500">You have no friends yet</div>}
           {friendsProfiles.map(p => (
-            <div key={p.id} className="flex items-center justify-between py-2 border-t dark:border-slate-700 first:border-t-0">
-              <div>
-                <div className="font-medium text-slate-800 dark:text-slate-200">{p.username || p.email}</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">{p.email}</div>
-              </div>
-              <button onClick={() => onRemoveFriend(p.id)} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-full transition-all">
+            <div key={p.id} className="flex items-center justify-between py-2 border-t dark:border-slate-700 first:border-t-0 gap-2">
+              <button
+                type="button"
+                onClick={() => onViewFriendStats?.(p)}
+                className="flex-1 min-w-0 text-left group flex items-center justify-between gap-2 rounded-lg px-1 py-1 -mx-1 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="font-medium text-slate-800 dark:text-slate-200 group-hover:text-green-700 dark:group-hover:text-green-400 truncate">
+                    {p.username || p.email}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{p.email}</div>
+                </div>
+                <ChevronRight size={16} className="shrink-0 text-slate-300 dark:text-slate-600 group-hover:text-green-600" />
+              </button>
+              <button onClick={() => onRemoveFriend(p.id)} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-full transition-all" title="Remove friend">
                 <Trash2 size={16} />
               </button>
             </div>

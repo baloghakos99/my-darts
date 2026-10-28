@@ -6,9 +6,10 @@ import FriendsScreen from './FriendsScreen';
 
 interface ProfileScreenProps {
   setView: (view: 'profile' | 'settings' | 'game') => void;
+  onViewFriendStats?: (friendProfile: any) => void;
 }
 
-export const ProfileScreen: React.FC<ProfileScreenProps> = ({ setView }) => {
+export const ProfileScreen: React.FC<ProfileScreenProps> = ({ setView, onViewFriendStats }) => {
   const { user, userProfile, profileLoading, createProfile, updateProfile } = useAuth();
   const [username, setUsername] = useState(userProfile?.username || '');
   const [saving, setSaving] = useState(false);
@@ -86,7 +87,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ setView }) => {
           </form>
         </div>
       </div>
-      <FriendsScreen />
+      <FriendsScreen onViewFriendStats={onViewFriendStats} />
     </div>
   );
 };

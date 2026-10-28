@@ -4,6 +4,7 @@ import { GameProvider, useGame } from './context/GameContext';
 import { SetupScreen } from './components/SetupScreen';
 import { GameScreen } from './components/GameScreen';
 import { StatsScreen } from './components/StatsScreen';
+import { FriendStatsScreen } from './components/FriendStatsScreen';
 import { TournamentScreen } from './components/TournamentScreen';
 import { LayoutGrid, Play, BarChart2, Trophy, LogOut, User as UserIcon, Settings } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -17,11 +18,12 @@ import { GameScreen3 } from './components/GameScreen3';
 import { GameScreenCricket } from './components/GameScreenCricket';
 import { UpdatePrompt } from './components/UpdatePrompt';
 
-type View = 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends' | 'settings';
+type View = 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends' | 'settings' | 'friendStats';
 
 const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ view, setView }) => {
   const { activeMatch, activeTournament, resumeMatch } = useGame();
   const { signOut, userProfile } = useAuth();
+  const [selectedFriendProfile, setSelectedFriendProfile] = useState<any | null>(null);
 
   // Auto-switch logic
   React.useEffect(() => {
@@ -31,6 +33,16 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
           setView('tournament');
       }
   }, [activeMatch, activeTournament]);
+
+  const openFriendStats = (friendProfile: any) => {
+    setSelectedFriendProfile(friendProfile);
+    setView('friendStats');
+  };
+
+  const closeFriendStats = () => {
+    setSelectedFriendProfile(null);
+    setView('profile');
+  };
 
   const renderView = () => {
     if (view === 'game') {
@@ -50,7 +62,18 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
     }
     if (view === 'tournament') return <TournamentScreen />;
     if (view === 'stats') return <StatsScreen />;
-    if (view === 'profile') return <ProfileScreen setView={setView} />;
+    if (view === 'friendStats') {
+      if (!selectedFriendProfile) return <ProfileScreen setView={setView} onViewFriendStats={openFriendStats} />;
+      return (
+        <FriendStatsScreen
+          friendProfile={selectedFriendProfile}
+          onBack={closeFriendStats}
+        />
+      );
+    }
+    if (view === 'profile' || view === 'friends') {
+      return <ProfileScreen setView={setView} onViewFriendStats={openFriendStats} />;
+    }
     if (view === 'settings') return <SettingsScreen />;
     return <SetupScreen />;
   };
