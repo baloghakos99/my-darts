@@ -24,6 +24,7 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
   const { activeMatch, activeTournament, resumeMatch } = useGame();
   const { signOut, userProfile } = useAuth();
   const [selectedFriendProfile, setSelectedFriendProfile] = useState<any | null>(null);
+  const [friendStatsReturnView, setFriendStatsReturnView] = useState<View>('profile');
 
   // Auto-switch logic
   React.useEffect(() => {
@@ -35,13 +36,14 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
   }, [activeMatch, activeTournament]);
 
   const openFriendStats = (friendProfile: any) => {
+    setFriendStatsReturnView(view === 'friendStats' ? friendStatsReturnView : view);
     setSelectedFriendProfile(friendProfile);
     setView('friendStats');
   };
 
   const closeFriendStats = () => {
     setSelectedFriendProfile(null);
-    setView('profile');
+    setView(friendStatsReturnView === 'friendStats' ? 'profile' : friendStatsReturnView);
   };
 
   const renderView = () => {
@@ -61,7 +63,7 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
         return <GameScreen />; 
     }
     if (view === 'tournament') return <TournamentScreen />;
-    if (view === 'stats') return <StatsScreen />;
+    if (view === 'stats') return <StatsScreen onViewFriendStats={openFriendStats} />;
     if (view === 'friendStats') {
       if (!selectedFriendProfile) return <ProfileScreen setView={setView} onViewFriendStats={openFriendStats} />;
       return (

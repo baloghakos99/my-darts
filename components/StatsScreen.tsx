@@ -11,7 +11,11 @@ import { GameMode } from '../types';
 
 type StatsTab = 'overview' | 'h2h' | 'matches' | 'tournaments';
 
-export const StatsScreen: React.FC = () => {
+interface StatsScreenProps {
+  onViewFriendStats?: (friendProfile: any) => void;
+}
+
+export const StatsScreen: React.FC<StatsScreenProps> = ({ onViewFriendStats }) => {
   const { matchHistory, tournamentHistory } = useGame();
   const { userProfile } = useAuth();
   const { isDarkMode } = useTheme();
@@ -84,6 +88,19 @@ export const StatsScreen: React.FC = () => {
   }, [userProfile, friendProfiles]);
 
   const getPlayerName = (id: string) => allUsers.find(u => u.id === id)?.username || 'Unknown';
+
+  const handlePlayerClick = (playerOrId: any) => {
+    const player =
+      typeof playerOrId === 'string'
+        ? allUsers.find((u) => u.id === playerOrId)
+        : playerOrId;
+    if (!player?.id) return;
+    if (player.id === userProfile?.id) {
+      setActiveTab('overview');
+      return;
+    }
+    onViewFriendStats?.(player);
+  };
 
   const x01UserStats = useMemo(() => {
     return allUsers.map(user => {
@@ -1163,7 +1180,13 @@ export const StatsScreen: React.FC = () => {
                         <span className={`text-[10px] font-bold ${p.id === currentUser.id ? 'text-white' : 'text-slate-800 dark:text-slate-100'}`}>180</span>
                       </div>
                     </div>
-                    <div className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{p.name}</div>
+                    <button
+                      type="button"
+                      onClick={() => handlePlayerClick(p.id)}
+                      className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100 hover:text-green-600 dark:hover:text-green-400 transition-colors text-left"
+                    >
+                      {p.name}
+                    </button>
                   </div>
                   <div className="text-sm font-mono font-bold text-green-700 dark:text-green-300 tabular-nums">x{p.counter180}</div>
                 </div>
@@ -1446,14 +1469,26 @@ export const StatsScreen: React.FC = () => {
                   <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
                       <div className="flex items-center justify-between p-6 bg-gradient-to-br from-slate-800 to-slate-900 text-white">
                           <div className="text-center w-1/3">
-                              <div className="text-2xl font-bold">{p1?.username}</div>
+                              <button
+                                type="button"
+                                onClick={() => handlePlayerClick(p1)}
+                                className="text-2xl font-bold hover:text-green-400 transition-colors"
+                              >
+                                {p1?.username}
+                              </button>
                           </div>
                           <div className="text-center w-1/3">
                               <div className="text-xl font-black italic text-yellow-500">VS</div>
                               <div className="text-xs mt-1 opacity-50">{commonMatches.length} Matches</div>
                           </div>
                           <div className="text-center w-1/3">
-                              <div className="text-2xl font-bold">{p2?.username}</div>
+                              <button
+                                type="button"
+                                onClick={() => handlePlayerClick(p2)}
+                                className="text-2xl font-bold hover:text-blue-400 transition-colors"
+                              >
+                                {p2?.username}
+                              </button>
                           </div>
                       </div>
                       
@@ -1768,27 +1803,31 @@ export const StatsScreen: React.FC = () => {
                                       {/* Names row */}
                                       <div className="flex items-center justify-between mb-1">
                                         <div className="w-2/5 text-left">
-                                          <div
-                                            className={`truncate text-sm font-semibold ${
+                                          <button
+                                            type="button"
+                                            onClick={() => handlePlayerClick(p1)}
+                                            className={`truncate text-sm font-semibold hover:underline ${
                                               isP1Winner
                                                 ? 'text-green-600 dark:text-green-400'
                                                 : 'text-slate-700 dark:text-slate-200'
                                             }`}
                                           >
                                             {p1?.username}
-                                          </div>
+                                          </button>
                                         </div>
                                         <div className="w-1/5" />
                                         <div className="w-2/5 text-right">
-                                          <div
-                                            className={`truncate text-sm font-semibold ${
+                                          <button
+                                            type="button"
+                                            onClick={() => handlePlayerClick(p2)}
+                                            className={`truncate text-sm font-semibold hover:underline ${
                                               !isP1Winner
                                                 ? 'text-green-600 dark:text-green-400'
                                                 : 'text-slate-700 dark:text-slate-200'
                                             }`}
                                           >
                                             {p2?.username}
-                                          </div>
+                                          </button>
                                         </div>
                                       </div>
 
@@ -2021,7 +2060,13 @@ export const StatsScreen: React.FC = () => {
                                         className={`border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : ''}`}
                                         >
                                         <td className={`sticky left-0 px-1.5 py-2 sm:p-3 font-medium text-slate-800 dark:text-slate-200 w-[88px] sm:w-auto ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : 'bg-white dark:bg-slate-900'}`}>
-                                          <span className="truncate block">{stat.name}</span>
+                                          <button
+                                            type="button"
+                                            onClick={() => handlePlayerClick(stat.id)}
+                                            className="truncate block max-w-full hover:text-green-600 dark:hover:text-green-400 transition-colors text-left"
+                                          >
+                                            {stat.name}
+                                          </button>
                                         </td>
                                         <td className="px-1.5 py-2 sm:p-3 text-center font-mono tabular-nums text-slate-500 dark:text-slate-400">{stat.tournamentsPlayed}</td>
                                         <td className="px-1.5 py-2 sm:p-3 text-center font-bold font-mono tabular-nums text-yellow-500">{stat.podiums.first}</td>
