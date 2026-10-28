@@ -21,6 +21,7 @@ const computeX01TurnAveragesForSummary = (summary: MatchSummary, playerId: strin
   }
 
   const turnsOldestFirst = [...turnsNewestFirst].reverse();
+  // Bust visits count as 0 (including busted high scores like 180 from 150)
   const effectiveScores = turnsOldestFirst.map(turn =>
     turn.isBust ? 0 : getTurnScore(turn)
   );

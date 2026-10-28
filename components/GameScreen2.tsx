@@ -28,6 +28,8 @@ export const GameScreen2: React.FC = () => {
 
   const playerAverages = useMemo(() => {
     const averages: { [playerId: string]: number } = {};
+    if (!activeMatch) return averages;
+    const checkoutMode = activeMatch.checkoutMode ?? 'Any';
 
     activeMatch.players.forEach(player => {
         const playerTurns = activeMatch.history.filter(turn => turn.playerId === player.playerId);
@@ -38,6 +40,10 @@ export const GameScreen2: React.FC = () => {
         }
 
         const totalScore = playerTurns.reduce((total, turn) => {
+            const bust =
+              !!turn.isBust ||
+              checkX01Bust(turn.startScore, turn.hits ?? [], checkoutMode);
+            if (bust) return total; // bust counts as 0
             const turnScore = turn.hits.reduce((turnSum, hit) => turnSum + (hit.value * hit.multiplier), 0);
             return total + turnScore;
         }, 0);

@@ -8,6 +8,7 @@ import { BarChart3, Trophy, Swords, History as HistoryIcon, User, Medal, Chevron
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { GameMode } from '../types';
+import { checkX01Bust } from '../utils/scoring';
 
 export type StatsTab = 'overview' | 'h2h' | 'matches' | 'tournaments';
 
@@ -271,9 +272,13 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     if (!playerTurnsNewestFirst.length) return null;
 
     const turnsOldestFirst = [...playerTurnsNewestFirst].reverse();
-    const effectiveScores = turnsOldestFirst.map((turn: any) =>
-      turn.isBust ? 0 : getTurnScoreForSummary(turn)
-    );
+    const checkoutMode = match.checkoutMode ?? 'Any';
+    const effectiveScores = turnsOldestFirst.map((turn: any) => {
+      const bust =
+        !!turn.isBust ||
+        checkX01Bust(turn.startScore ?? 0, turn.hits ?? [], checkoutMode);
+      return bust ? 0 : getTurnScoreForSummary(turn);
+    });
 
     const scores12 = effectiveScores.slice(
       0,

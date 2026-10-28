@@ -1017,7 +1017,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   const getTurnScore = (turn: Turn) =>
     turn.hits.reduce((sum, hit) => sum + hit.value * hit.multiplier, 0);
 
-  const computeX01TurnAverages = (turnsNewestFirst: Turn[]) => {
+  const computeX01TurnAverages = (
+    turnsNewestFirst: Turn[],
+    checkoutMode: CheckoutMode = 'Any'
+  ) => {
     if (!turnsNewestFirst.length) {
       return {
         avg9: null as number | null,
@@ -1029,9 +1032,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
     const turnsOldestFirst = [...turnsNewestFirst].reverse();
 
-    const effectiveScores = turnsOldestFirst.map((turn) =>
-      turn.isBust ? 0 : getTurnScore(turn)
-    );
+    // Bust visits count as 0 for averages / highest throw (e.g. 180 from 150).
+    const effectiveScores = turnsOldestFirst.map((turn) => {
+      const bust =
+        !!turn.isBust ||
+        checkX01Bust(turn.startScore, turn.hits ?? [], checkoutMode);
+      return bust ? 0 : getTurnScore(turn);
+    });
 
     const highestThrow =
       effectiveScores.length > 0 ? Math.max(...effectiveScores) : 0;
@@ -1321,9 +1328,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         cricketMode
       );
 
-      // 180 counter: count successful 180 "visits" (3-dart turn totals).
-      // "Hits 180" should count the visit score even if the match's own X01 bust logic would revert.
-      if (getTurnScore(turn) === 180) {
+      // 180 counter: only count non-bust visits (bust from e.g. 150 + 180 must not count).
+      if (!bust && getTurnScore(turn) === 180) {
         const playerEntry = achievementCountsByPlayerId[turn.playerId];
         if (playerEntry) playerEntry.counter180 += 1;
       }
@@ -1379,7 +1385,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         // fullHistory is newest-first
         const playerTurnsNewestFirst = fullHistory.filter(t => t.playerId === mp.playerId);
         const { avg9, avg12, highestThrow, highestCheckout } =
-          computeX01TurnAverages(playerTurnsNewestFirst);
+          computeX01TurnAverages(playerTurnsNewestFirst, checkoutMode);
 
         const updates: Record<string, any> = {
           allTimeHighestThrow: Math.max(userData.allTimeHighestThrow ?? 0, highestThrow),
