@@ -609,7 +609,7 @@ export const StatsScreen: React.FC = () => {
                                   <LabelList
                                     dataKey="winPercentage"
                                     position="insideRight"
-                                    formatter={(value: number) =>
+                                    formatter={(value) =>
                                       typeof value === 'number' ? `${value.toFixed(1)}%` : ''
                                     }
                                     content={(props: any) => {
@@ -702,7 +702,7 @@ export const StatsScreen: React.FC = () => {
                                     <LabelList
                                       dataKey="winPercentage"
                                       position="insideRight"
-                                      formatter={(value: number) =>
+                                      formatter={(value) =>
                                         typeof value === 'number' ? `${value.toFixed(1)}%` : ''
                                       }
                                       content={(props: any) => {
@@ -1124,7 +1124,7 @@ export const StatsScreen: React.FC = () => {
                     <LabelList
                       dataKey="overall12"
                       position="insideRight"
-                      formatter={(value: number) =>
+                      formatter={(value) =>
                         typeof value === 'number' ? value.toFixed(1) : ''
                       }
                       style={{ fill: '#16a34a', fontSize: 11, fontWeight: 600 }}
@@ -1309,7 +1309,7 @@ export const StatsScreen: React.FC = () => {
                           <LabelList
                             dataKey="winPercentage"
                             position="insideRight"
-                            formatter={(value: number) =>
+                            formatter={(value) =>
                               typeof value === 'number' ? `${value.toFixed(1)}%` : ''
                             }
                             content={(props: any) => {
@@ -1523,6 +1523,220 @@ export const StatsScreen: React.FC = () => {
                               );
                           })}
                       </div>
+
+                      {/* Shared tournament placements (both players present) */}
+                      {(() => {
+                        const sharedTournaments = [...tournamentHistory]
+                          .filter(
+                            (t) =>
+                              t.status === 'finished' &&
+                              t.playerIds.includes(h2hPlayer1) &&
+                              t.playerIds.includes(h2hPlayer2) &&
+                              t.standings?.some((s: any) => s.playerId === h2hPlayer1) &&
+                              t.standings?.some((s: any) => s.playerId === h2hPlayer2)
+                          )
+                          .sort(
+                            (a, b) =>
+                              new Date(a.dateFinished ?? a.dateCreated).getTime() -
+                              new Date(b.dateFinished ?? b.dateCreated).getTime()
+                          );
+
+                        const labelCounts = new Map<string, number>();
+                        const placementSeries = sharedTournaments.map((t) => {
+                          const p1Index = t.standings!.findIndex((s: any) => s.playerId === h2hPlayer1);
+                          const p2Index = t.standings!.findIndex((s: any) => s.playerId === h2hPlayer2);
+                          const rawLabel = new Date(t.dateFinished ?? t.dateCreated).toLocaleDateString();
+                          const count = (labelCounts.get(rawLabel) ?? 0) + 1;
+                          labelCounts.set(rawLabel, count);
+                          const label = count === 1 ? rawLabel : `${rawLabel} (${count})`;
+                          return {
+                            label,
+                            p1Placement: p1Index + 1,
+                            p2Placement: p2Index + 1,
+                          };
+                        });
+
+                        if (sharedTournaments.length === 0) return null;
+
+                        const p1Name = p1?.username || p1?.email || 'Player 1';
+                        const p2Name = p2?.username || p2?.email || 'Player 2';
+
+                        const buildMedalStats = (playerId: string, playerName: string) => {
+                          let first = 0;
+                          let second = 0;
+                          let third = 0;
+                          sharedTournaments.forEach((t) => {
+                            const rankIndex = t.standings!.findIndex((s: any) => s.playerId === playerId);
+                            if (rankIndex === 0) first++;
+                            else if (rankIndex === 1) second++;
+                            else if (rankIndex === 2) third++;
+                          });
+                          const played = sharedTournaments.length;
+                          const medalPoints = first * 3 + second * 2 + third * 1;
+                          const medalIndex = played > 0 ? medalPoints / played : 0;
+                          return {
+                            id: playerId,
+                            name: playerName,
+                            tournamentsPlayed: played,
+                            first,
+                            second,
+                            third,
+                            medalIndex,
+                          };
+                        };
+
+                        const h2hTournamentRows = [
+                          buildMedalStats(h2hPlayer1, p1Name),
+                          buildMedalStats(h2hPlayer2, p2Name),
+                        ];
+
+                        const [p1T, p2T] = h2hTournamentRows;
+
+                        const comparisonRows: {
+                          label: string;
+                          p1v: number;
+                          p2v: number;
+                          format?: (v: number) => string;
+                          accent?: 'yellow' | 'slate' | 'orange' | 'green';
+                        }[] = [
+                          { label: 'Shared tournaments', p1v: p1T.tournamentsPlayed, p2v: p2T.tournamentsPlayed },
+                          { label: '1st', p1v: p1T.first, p2v: p2T.first, accent: 'yellow' },
+                          { label: '2nd', p1v: p1T.second, p2v: p2T.second, accent: 'slate' },
+                          { label: '3rd', p1v: p1T.third, p2v: p2T.third, accent: 'orange' },
+                          {
+                            label: 'MPI',
+                            p1v: p1T.medalIndex,
+                            p2v: p2T.medalIndex,
+                            format: (v) => v.toFixed(2),
+                            accent: 'green',
+                          },
+                        ];
+
+                        const accentClass = (accent: typeof comparisonRows[number]['accent'], better: boolean) => {
+                          if (!better) return 'text-slate-400 dark:text-slate-500';
+                          switch (accent) {
+                            case 'yellow':
+                              return 'text-yellow-500';
+                            case 'slate':
+                              return 'text-slate-500 dark:text-slate-300';
+                            case 'orange':
+                              return 'text-orange-500';
+                            case 'green':
+                              return 'text-green-600';
+                            default:
+                              return 'text-green-600';
+                          }
+                        };
+
+                        return (
+                          <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-700 space-y-4">
+                            <div className="space-y-6">
+                              {comparisonRows.map(({ label, p1v, p2v, format, accent }) => {
+                                const p1Better = p1v > p2v;
+                                const p2Better = p2v > p1v;
+                                const fmt = format ?? ((v: number) => String(v));
+                                return (
+                                  <div key={label} className="flex justify-between items-center">
+                                    <span
+                                      className={`w-1/3 text-center text-3xl font-bold font-mono ${accentClass(
+                                        accent,
+                                        p1Better || (!p1Better && !p2Better)
+                                      )}`}
+                                    >
+                                      {fmt(p1v)}
+                                    </span>
+                                    <span className="w-1/3 text-center font-semibold text-slate-600 dark:text-slate-300">
+                                      {label}
+                                    </span>
+                                    <span
+                                      className={`w-1/3 text-center text-3xl font-bold font-mono ${accentClass(
+                                        accent,
+                                        p2Better || (!p1Better && !p2Better)
+                                      )}`}
+                                    >
+                                      {fmt(p2v)}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {placementSeries.length > 0 && (
+                              <div>
+                                <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-3 text-center">
+                                  Tournament Placements Over Time
+                                </h3>
+                                <div className="h-56 w-full">
+                                  <ResponsiveContainer width="100%" height="100%">
+                                    <LineChart
+                                      data={placementSeries}
+                                      margin={{ top: 10, right: 12, left: -8, bottom: 24 }}
+                                    >
+                                      <CartesianGrid
+                                        strokeDasharray="3 3"
+                                        stroke={isDarkMode ? '#1f2937' : '#e5e7eb'}
+                                        vertical={false}
+                                      />
+                                      <XAxis
+                                        dataKey="label"
+                                        tick={{ fontSize: 10, fill: chartColors.tick }}
+                                        interval={Math.max(0, Math.floor(placementSeries.length / 6) - 1)}
+                                        angle={-25}
+                                        textAnchor="end"
+                                        height={40}
+                                      />
+                                      <YAxis
+                                        type="number"
+                                        domain={['dataMin', 'dataMax']}
+                                        reversed
+                                        allowDecimals={false}
+                                        tickFormatter={(v) => `#${v}`}
+                                        width={32}
+                                        tick={{ fontSize: 10, fill: chartColors.tick }}
+                                      />
+                                      <Tooltip
+                                        cursor={{ stroke: chartColors.cursor }}
+                                        contentStyle={{
+                                          backgroundColor: chartColors.tooltipBg,
+                                          borderColor: chartColors.tooltipBorder,
+                                        }}
+                                        labelStyle={{ color: chartColors.tooltipTitle }}
+                                        formatter={(value: any, key: any) => [
+                                          `#${value}`,
+                                          key === 'p1Placement' ? p1Name : p2Name,
+                                        ]}
+                                      />
+                                      <Legend
+                                        formatter={(value) =>
+                                          value === 'p1Placement' ? p1Name : p2Name
+                                        }
+                                      />
+                                      <Line
+                                        type="monotone"
+                                        dataKey="p1Placement"
+                                        name="p1Placement"
+                                        stroke="#16a34a"
+                                        strokeWidth={2}
+                                        dot={{ r: 3, strokeWidth: 1, stroke: '#16a34a', fill: '#fff' }}
+                                        activeDot={{ r: 5 }}
+                                      />
+                                      <Line
+                                        type="monotone"
+                                        dataKey="p2Placement"
+                                        name="p2Placement"
+                                        stroke="#2563eb"
+                                        strokeWidth={2}
+                                        dot={{ r: 3, strokeWidth: 1, stroke: '#2563eb', fill: '#fff' }}
+                                        activeDot={{ r: 5 }}
+                                      />
+                                    </LineChart>
+                                  </ResponsiveContainer>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       {/* Recent Matches List in H2H */}
                       <div className="p-4 bg-slate-50 dark:bg-slate-800">
