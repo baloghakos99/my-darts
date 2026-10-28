@@ -115,6 +115,14 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     return Array.from(new Map(all.map(p => [p.id, p])).values());
   }, [userProfile, friendProfiles]);
 
+  const allUsersAlphabetical = useMemo(() => {
+    return [...allUsers].sort((a, b) => {
+      const nameA = (a.username || a.email || '').toLowerCase();
+      const nameB = (b.username || b.email || '').toLowerCase();
+      return nameA.localeCompare(nameB);
+    });
+  }, [allUsers]);
+
   const getPlayerName = (id: string) => allUsers.find(u => u.id === id)?.username || 'Unknown';
 
   const handlePlayerClick = async (playerOrId: any) => {
@@ -1554,7 +1562,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                         onChange={(e) => setH2hPlayer1(e.target.value)}
                       >
                           <option value="">Select Player</option>
-                          {allUsers.map(p => <option key={p.id} value={p.id} disabled={p.id === h2hPlayer2}>{p.username || p.email}</option>)}
+                          {allUsersAlphabetical.map(p => <option key={p.id} value={p.id} disabled={p.id === h2hPlayer2}>{p.username || p.email}</option>)}
                       </select>
                   </div>
                   <div className="space-y-2">
@@ -1565,7 +1573,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                         onChange={(e) => setH2hPlayer2(e.target.value)}
                       >
                           <option value="">Select Player</option>
-                          {allUsers.map(p => <option key={p.id} value={p.id} disabled={p.id === h2hPlayer1}>{p.username || p.email}</option>)}
+                          {allUsersAlphabetical.map(p => <option key={p.id} value={p.id} disabled={p.id === h2hPlayer1}>{p.username || p.email}</option>)}
                       </select>
                   </div>
               </div>
