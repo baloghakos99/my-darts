@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useGame } from '../context/GameContext';
 import { GameMode, MatchSummary, Turn, TournamentFormat, TournamentStage } from '../types';
 import { Button } from './Button';
-import { Trophy, Play, CheckCircle2, Calendar, Trash2, Crown, ArrowLeftRight } from 'lucide-react';
+import { Trophy, Play, CheckCircle2, Calendar, Trash2, Crown, ArrowLeftRight, Search } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
@@ -47,6 +47,7 @@ export const TournamentScreen: React.FC = () => {
   const { activeTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, startCupKnockoutStage, switchTournamentMatchWinner, quitTournament, matchHistory } = useGame();
   const [participantProfiles, setParticipantProfiles] = useState<any[]>([]);
   const [switchModalMatch, setSwitchModalMatch] = useState<{ matchId: string; currentWinnerName: string; newWinnerId: string; newWinnerName: string } | null>(null);
+  const [playerSearch, setPlayerSearch] = useState('');
 
   useEffect(() => {
     const fetchProfiles = async () => {
@@ -73,7 +74,11 @@ export const TournamentScreen: React.FC = () => {
     activeTournament.stage ?? (format === 'cup' ? 'groups' : 'league');
 
   const getPlayerName = (id: string) => {
-    return participantProfiles.find(p => p.id === id)?.username || 'Unknown';
+    return (
+      participantProfiles.find(p => p.id === id)?.username ||
+      activeTournament.participants?.find(p => p.id === id)?.name ||
+      'Unknown'
+    );
   };
 
   const tournamentMatchSummaries = useMemo(
@@ -164,6 +169,19 @@ export const TournamentScreen: React.FC = () => {
 
   const upcomingMatches = allMatches.filter(m => m.status !== 'finished');
   const finishedMatches = allMatches.filter(m => m.status === 'finished');
+
+  const searchQuery = playerSearch.trim().toLowerCase();
+  const isSearchActive = searchQuery.length >= 3;
+
+  const matchIncludesPlayer = (match: { player1Id: string; player2Id: string }) => {
+    if (!isSearchActive) return true;
+    const p1 = getPlayerName(match.player1Id).toLowerCase();
+    const p2 = getPlayerName(match.player2Id).toLowerCase();
+    return p1.includes(searchQuery) || p2.includes(searchQuery);
+  };
+
+  const filteredUpcomingMatches = upcomingMatches.filter(matchIncludesPlayer);
+  const filteredFinishedMatches = finishedMatches.filter(matchIncludesPlayer);
 
   // Recommend next match to play:
   // - Prefer players who have played fewer games overall
@@ -463,6 +481,22 @@ export const TournamentScreen: React.FC = () => {
               <Calendar size={16} /> Upcoming Matches
           </h3>
 
+          {(upcomingMatches.length > 0 || finishedMatches.length > 0) && (
+            <div className="relative">
+              <Search
+                size={16}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none"
+              />
+              <input
+                type="text"
+                value={playerSearch}
+                onChange={(e) => setPlayerSearch(e.target.value)}
+                placeholder="Search player (min. 3 characters)"
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-green-500/40 focus:border-green-500"
+              />
+            </div>
+          )}
+
           {/* League-specific tie-breaker */}
           {format === 'league' && upcomingMatches.length === 0 && isTieBreakerNeeded() && (
               <div className="p-8 text-center bg-yellow-50 dark:bg-yellow-900/20 rounded-xl border border-yellow-200 dark:border-yellow-800 text-yellow-800 dark:text-yellow-400">
@@ -612,7 +646,10 @@ export const TournamentScreen: React.FC = () => {
               </h4>
               <div className="overflow-x-auto">
                 <div className="flex gap-6 min-w-[320px]">
-                  {knockoutRounds.map(({ round, matches }) => (
+                  {knockoutRounds.map(({ round, matches }) => {
+                    const visibleMatches = matches.filter(matchIncludesPlayer);
+                    if (isSearchActive && visibleMatches.length === 0) return null;
+                    return (
                     <div key={round} className="flex-1 space-y-3">
                       <div className="text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">
                         {matches.some((m) => m.stage === 'final')
@@ -626,7 +663,7 @@ export const TournamentScreen: React.FC = () => {
                           : `Round ${round}`}
                       </div>
                       <div className="space-y-3">
-                        {matches.map((m) => {
+                        {visibleMatches.map((m) => {
                           const p1 = getPlayerName(m.player1Id);
                           const p2 = getPlayerName(m.player2Id);
                           const isUpcoming = m.status !== 'finished';
@@ -688,7 +725,8 @@ export const TournamentScreen: React.FC = () => {
                         })}
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               </div>
             </div>
@@ -696,7 +734,7 @@ export const TournamentScreen: React.FC = () => {
 
           {(format === 'league' || (format === 'cup' && tournamentStage === 'groups')) && (
             <div className="grid gap-3 md:grid-cols-2">
-              {upcomingMatches.map(match => {
+              {filteredUpcomingMatches.map(match => {
                   const p1Name = getPlayerName(match.player1Id);
                   const p2Name = getPlayerName(match.player2Id);
                   const isRecommended = match.id === recommendedMatchId;
@@ -727,16 +765,21 @@ export const TournamentScreen: React.FC = () => {
                       </div>
                   );
               })}
+              {isSearchActive && filteredUpcomingMatches.length === 0 && upcomingMatches.length > 0 && (
+                <p className="col-span-full text-sm text-slate-400 dark:text-slate-500 text-center py-4">
+                  No upcoming matches for “{playerSearch.trim()}”
+                </p>
+              )}
             </div>
           )}
       </div>
 
       {/* Finished Games */}
-      {finishedMatches.length > 0 && (
+      {filteredFinishedMatches.length > 0 && (
         <div className="space-y-2 pt-4">
              <h3 className="font-bold text-slate-400 dark:text-slate-500 text-xs uppercase">Completed</h3>
              <div className="opacity-70">
-                {finishedMatches.map(match => {
+                {filteredFinishedMatches.map(match => {
                     const p1Name = getPlayerName(match.player1Id);
                     const p2Name = getPlayerName(match.player2Id);
                     const winnerName = getPlayerName(match.winnerId || '');
