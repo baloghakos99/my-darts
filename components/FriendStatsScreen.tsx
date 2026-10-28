@@ -19,6 +19,9 @@ import {
 } from 'recharts';
 import { useGame } from '../context/GameContext';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
+import { Button } from './Button';
+import { UserPlus } from 'lucide-react';
 import { GameMode } from '../types';
 
 interface FriendStatsScreenProps {
@@ -32,6 +35,7 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
 }) => {
   const { matchHistory, tournamentHistory } = useGame();
   const { isDarkMode } = useTheme();
+  const { userProfile, sendFriendRequest } = useAuth();
   const friendId = friendProfile?.id as string | undefined;
   const name = friendProfile?.username || friendProfile?.email || 'Friend';
 
@@ -39,6 +43,25 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
   const [winsLossesSelectedMonthKey, setWinsLossesSelectedMonthKey] = useState('');
   const [winsLossesSelectedYear] = useState(() => new Date().getFullYear());
   const [isMobile, setIsMobile] = useState(false);
+  const [addingFriend, setAddingFriend] = useState(false);
+
+  const friendStatus = useMemo(() => {
+    if (!friendId || !userProfile?.friends) return null;
+    const entry = userProfile.friends.find((f: any) => f.userId === friendId);
+    return entry?.status ?? null;
+  }, [friendId, userProfile?.friends]);
+
+  const handleAddFriend = async () => {
+    if (!friendId || addingFriend) return;
+    setAddingFriend(true);
+    try {
+      await sendFriendRequest(friendId);
+    } catch (err: any) {
+      alert(err?.message || 'Could not send friend request');
+    } finally {
+      setAddingFriend(false);
+    }
+  };
 
   useEffect(() => {
     const mql = window.matchMedia('(max-width: 640px)');
@@ -310,9 +333,32 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
         >
           ← Back
         </button>
-        <h1 className="text-3xl font-bold text-slate-800 dark:text-slate-100 font-[Roboto_Slab]">
-          {name}
-        </h1>
+        <div className="flex items-center justify-center gap-3 flex-wrap px-12">
+          <h1 className="text-3xl font-bold text-slate-800 dark:text-slate-100 font-[Roboto_Slab]">
+            {name}
+          </h1>
+          {friendId && friendId !== userProfile?.id && friendStatus !== 'active' && (
+            friendStatus === 'pending' ? (
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                Request sent
+              </span>
+            ) : friendStatus === 'requested' ? (
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                Incoming request
+              </span>
+            ) : (
+              <Button
+                size="sm"
+                onClick={handleAddFriend}
+                disabled={addingFriend}
+                className="shrink-0"
+              >
+                <UserPlus size={14} className="mr-1.5" />
+                {addingFriend ? 'Adding...' : 'Add friend'}
+              </Button>
+            )
+          )}
+        </div>
       </div>
 
       <div className="grid md:grid-cols-2 gap-6">

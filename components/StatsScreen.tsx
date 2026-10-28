@@ -9,13 +9,25 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { GameMode } from '../types';
 
-type StatsTab = 'overview' | 'h2h' | 'matches' | 'tournaments';
+export type StatsTab = 'overview' | 'h2h' | 'matches' | 'tournaments';
 
 interface StatsScreenProps {
   onViewFriendStats?: (friendProfile: any) => void;
+  activeTab?: StatsTab;
+  onTabChange?: (tab: StatsTab) => void;
+  h2hPlayer1?: string;
+  h2hPlayer2?: string;
+  onH2hPlayersChange?: (player1: string, player2: string) => void;
 }
 
-export const StatsScreen: React.FC<StatsScreenProps> = ({ onViewFriendStats }) => {
+export const StatsScreen: React.FC<StatsScreenProps> = ({
+  onViewFriendStats,
+  activeTab: controlledTab,
+  onTabChange,
+  h2hPlayer1: controlledH2hPlayer1,
+  h2hPlayer2: controlledH2hPlayer2,
+  onH2hPlayersChange,
+}) => {
   const { matchHistory, tournamentHistory } = useGame();
   const { userProfile } = useAuth();
   const { isDarkMode } = useTheme();
@@ -29,7 +41,12 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({ onViewFriendStats }) =
     tooltipTitle: isDarkMode ? '#ffffff' : '#0f172a',
     tooltipMuted: isDarkMode ? '#94a3b8' : '#64748b',
   };
-  const [activeTab, setActiveTab] = useState<StatsTab>('overview');
+  const [internalTab, setInternalTab] = useState<StatsTab>('overview');
+  const activeTab = controlledTab ?? internalTab;
+  const setActiveTab = (tab: StatsTab) => {
+    onTabChange?.(tab);
+    if (controlledTab === undefined) setInternalTab(tab);
+  };
   const [friendProfiles, setFriendProfiles] = useState<any[]>([]);
   const [expandedTournamentId, setExpandedTournamentId] = useState<string | null>(null);
   const [medalTooltipVisible, setMedalTooltipVisible] = useState(false);
@@ -42,9 +59,19 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({ onViewFriendStats }) =
   const [winsLossesSelectedMonthKey, setWinsLossesSelectedMonthKey] = useState<string>('');
   const [winsLossesSelectedYear, setWinsLossesSelectedYear] = useState<number>(() => new Date().getFullYear());
 
-  // Head to Head State
-  const [h2hPlayer1, setH2hPlayer1] = useState<string>('');
-  const [h2hPlayer2, setH2hPlayer2] = useState<string>('');
+  // Head to Head State (controlled from App when provided, so it survives tab/nav changes)
+  const [internalH2hPlayer1, setInternalH2hPlayer1] = useState<string>('');
+  const [internalH2hPlayer2, setInternalH2hPlayer2] = useState<string>('');
+  const h2hPlayer1 = controlledH2hPlayer1 ?? internalH2hPlayer1;
+  const h2hPlayer2 = controlledH2hPlayer2 ?? internalH2hPlayer2;
+  const setH2hPlayer1 = (id: string) => {
+    onH2hPlayersChange?.(id, h2hPlayer2);
+    if (controlledH2hPlayer1 === undefined) setInternalH2hPlayer1(id);
+  };
+  const setH2hPlayer2 = (id: string) => {
+    onH2hPlayersChange?.(h2hPlayer1, id);
+    if (controlledH2hPlayer2 === undefined) setInternalH2hPlayer2(id);
+  };
 
   useEffect(() => {
     const fetchFriendProfiles = async () => {
@@ -89,11 +116,23 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({ onViewFriendStats }) =
 
   const getPlayerName = (id: string) => allUsers.find(u => u.id === id)?.username || 'Unknown';
 
-  const handlePlayerClick = (playerOrId: any) => {
-    const player =
+  const handlePlayerClick = async (playerOrId: any) => {
+    let player =
       typeof playerOrId === 'string'
         ? allUsers.find((u) => u.id === playerOrId)
         : playerOrId;
+
+    if ((!player || !player.id) && typeof playerOrId === 'string') {
+      try {
+        const snap = await getDoc(doc(db, 'users', playerOrId));
+        if (snap.exists()) {
+          player = { id: snap.id, ...snap.data() };
+        }
+      } catch (err) {
+        console.error('Failed to load player profile', err);
+      }
+    }
+
     if (!player?.id) return;
     if (player.id === userProfile?.id) {
       setActiveTab('overview');
@@ -2297,15 +2336,17 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({ onViewFriendStats }) =
                                                           {medalLabels[i] ?? `#${i + 1}`}
                                                         </td>
                                                         <td className="p-2">
-                                                          <span
-                                                            className={`font-medium ${
+                                                          <button
+                                                            type="button"
+                                                            onClick={() => handlePlayerClick(s.playerId)}
+                                                            className={`font-medium hover:underline text-left ${
                                                               i < 3
                                                                 ? medalColors[i]
                                                                 : 'text-slate-700 dark:text-slate-200'
                                                             }`}
                                                           >
                                                             {getParticipantName(t, s.playerId)}
-                                                          </span>
+                                                          </button>
                                                         </td>
                                                         <td className="p-2 text-center text-slate-500 dark:text-slate-400">
                                                           {s.matchesPlayed ?? '—'}

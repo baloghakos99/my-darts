@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { GameProvider, useGame } from './context/GameContext';
 import { SetupScreen } from './components/SetupScreen';
 import { GameScreen } from './components/GameScreen';
-import { StatsScreen } from './components/StatsScreen';
+import { StatsScreen, StatsTab } from './components/StatsScreen';
 import { FriendStatsScreen } from './components/FriendStatsScreen';
 import { TournamentScreen } from './components/TournamentScreen';
 import { LayoutGrid, Play, BarChart2, Trophy, LogOut, User as UserIcon, Settings } from 'lucide-react';
@@ -25,6 +25,10 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
   const { signOut, userProfile } = useAuth();
   const [selectedFriendProfile, setSelectedFriendProfile] = useState<any | null>(null);
   const [friendStatsReturnView, setFriendStatsReturnView] = useState<View>('profile');
+  const [statsTab, setStatsTab] = useState<StatsTab>('overview');
+  const [friendStatsReturnStatsTab, setFriendStatsReturnStatsTab] = useState<StatsTab>('overview');
+  const [h2hPlayer1, setH2hPlayer1] = useState('');
+  const [h2hPlayer2, setH2hPlayer2] = useState('');
 
   // Auto-switch logic
   React.useEffect(() => {
@@ -36,14 +40,23 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
   }, [activeMatch, activeTournament]);
 
   const openFriendStats = (friendProfile: any) => {
-    setFriendStatsReturnView(view === 'friendStats' ? friendStatsReturnView : view);
+    if (view !== 'friendStats') {
+      setFriendStatsReturnView(view);
+      if (view === 'stats') {
+        setFriendStatsReturnStatsTab(statsTab);
+      }
+    }
     setSelectedFriendProfile(friendProfile);
     setView('friendStats');
   };
 
   const closeFriendStats = () => {
+    const returnView = friendStatsReturnView === 'friendStats' ? 'profile' : friendStatsReturnView;
     setSelectedFriendProfile(null);
-    setView(friendStatsReturnView === 'friendStats' ? 'profile' : friendStatsReturnView);
+    if (returnView === 'stats') {
+      setStatsTab(friendStatsReturnStatsTab);
+    }
+    setView(returnView);
   };
 
   const renderView = () => {
@@ -63,7 +76,21 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
         return <GameScreen />; 
     }
     if (view === 'tournament') return <TournamentScreen />;
-    if (view === 'stats') return <StatsScreen onViewFriendStats={openFriendStats} />;
+    if (view === 'stats') {
+      return (
+        <StatsScreen
+          onViewFriendStats={openFriendStats}
+          activeTab={statsTab}
+          onTabChange={setStatsTab}
+          h2hPlayer1={h2hPlayer1}
+          h2hPlayer2={h2hPlayer2}
+          onH2hPlayersChange={(p1, p2) => {
+            setH2hPlayer1(p1);
+            setH2hPlayer2(p2);
+          }}
+        />
+      );
+    }
     if (view === 'friendStats') {
       if (!selectedFriendProfile) return <ProfileScreen setView={setView} onViewFriendStats={openFriendStats} />;
       return (
