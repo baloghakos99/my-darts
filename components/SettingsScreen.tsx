@@ -1,14 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { Button } from './Button';
-import { Moon, Sun } from 'lucide-react';
+import { Moon, Sun, Flame } from 'lucide-react';
+import { recalculateAllWinStreaks } from '../utils/winStreak';
 
 type GameViewMode = 'all-in-one' | 'tabs' | 'per-turn';
 
 export const SettingsScreen: React.FC = () => {
   const { userProfile, updateSettings, profileLoading } = useAuth();
   const { isDarkMode, toggleDarkMode } = useTheme();
+  const [recalculatingStreaks, setRecalculatingStreaks] = useState(false);
 
   const currentMethod = userProfile?.settings?.gameViewMode || 'per-turn';
 
@@ -38,6 +40,20 @@ export const SettingsScreen: React.FC = () => {
     } catch (error) {
       console.error('Failed to clear cache:', error);
       alert('Could not clear cache. Please try clearing your browser data manually.');
+    }
+  };
+
+  const handleRecalculateWinStreaks = async () => {
+    if (recalculatingStreaks) return;
+    setRecalculatingStreaks(true);
+    try {
+      const { playersUpdated } = await recalculateAllWinStreaks();
+      alert(`Win streaks recalculated for ${playersUpdated} player${playersUpdated === 1 ? '' : 's'}.`);
+    } catch (error) {
+      console.error('Failed to recalculate win streaks:', error);
+      alert('Could not recalculate win streaks. Check the console for details.');
+    } finally {
+      setRecalculatingStreaks(false);
     }
   };
 
@@ -113,6 +129,29 @@ export const SettingsScreen: React.FC = () => {
             <p className="font-semibold text-slate-800 dark:text-slate-100">Enter Total Score Per Turn</p>
             <p className="text-xs text-slate-500 dark:text-slate-400">Type the total score for your turn after all three darts are thrown.</p>
           </div>
+        </div>
+      </div>
+
+      {/* Win streaks */}
+      <div className="w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-6 mb-6">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-2">
+              <Flame size={16} className="text-orange-500" />
+              Win Streaks
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Recalculate best and current win streaks from all 1v1 X01 / winner-only match history.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={handleRecalculateWinStreaks}
+            disabled={recalculatingStreaks}
+            className="shrink-0"
+          >
+            {recalculatingStreaks ? 'Recalculating…' : 'Recalculate win streaks'}
+          </Button>
         </div>
       </div>
 

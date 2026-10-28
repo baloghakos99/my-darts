@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { GameMode, Hit, Match, MatchSummary, PlayerScore, Tournament, TournamentMatch, Turn, CheckoutMode, CricketMode, TournamentFormat, TournamentStage } from '../types'; // Make sure Turn in types.ts includes turnStartPlayers
 import { useAuth } from './AuthContext'; // Import useAuth
 import { calculateX01Remaining, checkX01Bust, processCricketHit, CRICKET_NUMBERS } from '../utils/scoring';
+import { isEligibleWinStreakMatch } from '../utils/winStreak';
 
 // Firebase Imports
 import { db } from '../firebase';
@@ -1368,6 +1369,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
     // Update Player Stats in Firestore
     const isX01 = activeMatch.mode === GameMode.X01_301 || activeMatch.mode === GameMode.X01_501;
+    const streakEligible = isEligibleWinStreakMatch({
+      mode: activeMatch.mode,
+      playerIds: activeMatch.players.map((p) => p.playerId),
+      winnerId: activeMatch.winnerId || '',
+    });
 
     await Promise.all(activeMatch.players.map(async (mp) => {
       try {
@@ -1392,6 +1398,19 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
           counter180: (userData.counter180 ?? 0) + achievementCounts.counter180,
           counter280: (userData.counter280 ?? 0) + achievementCounts.counter280,
         };
+
+        if (streakEligible) {
+          const prevBest = typeof userData.bestWinStreak === 'number' ? userData.bestWinStreak : 0;
+          const prevCurrent = typeof userData.currentWinStreak === 'number' ? userData.currentWinStreak : 0;
+          if (mp.playerId === activeMatch.winnerId) {
+            const nextCurrent = prevCurrent + 1;
+            updates.currentWinStreak = nextCurrent;
+            updates.bestWinStreak = Math.max(prevBest, nextCurrent);
+          } else {
+            updates.currentWinStreak = 0;
+            updates.bestWinStreak = prevBest;
+          }
+        }
 
         if (isX01 && playerTurnsNewestFirst.length >= 1) {
           if (avg9 != null) {

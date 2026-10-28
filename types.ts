@@ -32,6 +32,10 @@ export interface Player {
   // All-time records
   allTimeHighestThrow?: number;    // best single-visit score (all modes)
   allTimeHighestCheckout?: number; // highest winning turn score (X01 only)
+
+  // Win streaks (1v1 X01 / winner-only; Cricket excluded)
+  bestWinStreak?: number;
+  currentWinStreak?: number;
 }
 
 export interface Hit {

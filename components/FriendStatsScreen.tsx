@@ -404,6 +404,8 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
               {[
                 { label: 'Highest Throw', value: friendProfile?.allTimeHighestThrow },
                 { label: 'Highest Checkout', value: friendProfile?.allTimeHighestCheckout },
+                { label: 'Current Streak', value: friendProfile?.currentWinStreak },
+                { label: 'Best Streak', value: friendProfile?.bestWinStreak },
               ].map(({ label, value }) => (
                 <div key={label} className="bg-slate-50 dark:bg-slate-800 rounded-lg p-4">
                   <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 whitespace-nowrap">

@@ -4,7 +4,7 @@ import { useGame } from '../context/GameContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList, LineChart, Line, CartesianGrid, ReferenceLine, ReferenceArea } from 'recharts';
-import { BarChart3, Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp, Info, Crown } from 'lucide-react';
+import { BarChart3, Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp, Info, Crown, Flame } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { GameMode } from '../types';
@@ -379,6 +379,19 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
         return a.name.localeCompare(b.name);
       });
 
+    const leaderboardWinStreak = allUsers
+      .map((u) => ({
+        id: u.id,
+        name: u.username || u.email,
+        bestWinStreak: typeof u.bestWinStreak === 'number' ? u.bestWinStreak : 0,
+        currentWinStreak: typeof u.currentWinStreak === 'number' ? u.currentWinStreak : 0,
+      }))
+      .filter((p) => p.bestWinStreak >= 1)
+      .sort((a, b) => {
+        if (b.bestWinStreak !== a.bestWinStreak) return b.bestWinStreak - a.bestWinStreak;
+        return a.name.localeCompare(b.name);
+      });
+
     // Weekly wins/losses for the logged-in user only (base data).
     // Each match contributes exactly 1 point for either Wins (winner) or Losses (not winner).
     // Output includes `weekTs` so we can slice by month/year.
@@ -592,6 +605,8 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                     {[
                         { label: 'Highest Throw', value: currentUser.allTimeHighestThrow },
                         { label: 'Highest Checkout', value: currentUser.allTimeHighestCheckout },
+                        { label: 'Current Streak', value: currentUser.currentWinStreak },
+                        { label: 'Best Streak', value: currentUser.bestWinStreak },
                     ].map(({ label, value }) => (
                         <div key={label} className="bg-slate-50 dark:bg-slate-800 rounded-lg p-4">
                             <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 whitespace-nowrap">{label}</div>
@@ -1239,6 +1254,52 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
           </div>
         )}
 
+        {leaderboardWinStreak.length > 0 && (
+          <div className="order-6 bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+            <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200 text-center">
+              Best Win Streak Leaderboard
+            </h3>
+            <div className="space-y-2">
+              {leaderboardWinStreak.map((p, idx) => (
+                <div
+                  key={p.id}
+                  className={`flex items-center justify-between rounded-lg px-3 py-2 ${p.id === currentUser.id ? 'bg-green-50 dark:bg-green-900/20' : 'bg-slate-50 dark:bg-slate-800/50'}`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={`w-9 h-9 rounded-full flex items-center justify-center relative ${p.id === currentUser.id ? 'bg-green-600' : 'bg-slate-200 dark:bg-slate-700'}`}>
+                      {idx === 0 && (
+                        <Crown
+                          size={14}
+                          className="absolute -top-1 -right-1 text-yellow-500"
+                        />
+                      )}
+                      <Flame
+                        size={18}
+                        className={p.id === currentUser.id ? 'text-white' : 'text-orange-500'}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handlePlayerClick(p.id)}
+                      className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100 hover:text-green-600 dark:hover:text-green-400 transition-colors text-left"
+                    >
+                      {p.name}
+                    </button>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-sm font-mono font-bold text-orange-500 tabular-nums">
+                      {p.bestWinStreak}
+                    </div>
+                    <div className="text-[10px] text-slate-400 dark:text-slate-500">
+                      now {p.currentWinStreak}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="order-7 pt-4">
           <div className="flex items-center justify-between gap-3 px-1 mb-3">
             <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -1589,6 +1650,8 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                           {[
                               { label: 'Highest Throw', p1v: p1?.allTimeHighestThrow, p2v: p2?.allTimeHighestThrow },
                               { label: 'Highest Checkout', p1v: p1?.allTimeHighestCheckout, p2v: p2?.allTimeHighestCheckout },
+                              { label: 'Best Streak', p1v: p1?.bestWinStreak, p2v: p2?.bestWinStreak },
+                              { label: 'Current Streak', p1v: p1?.currentWinStreak, p2v: p2?.currentWinStreak },
                           ].map(({ label, p1v, p2v }) => {
                               const p1Better = p1v != null && (p2v == null || p1v > p2v);
                               const p2Better = p2v != null && (p1v == null || p2v > p1v);
