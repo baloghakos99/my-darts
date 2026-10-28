@@ -4,7 +4,7 @@ import { useGame } from '../context/GameContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList, LineChart, Line, CartesianGrid, ReferenceLine, ReferenceArea } from 'recharts';
-import { BarChart3, Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp, Info, Crown, Flame } from 'lucide-react';
+import { BarChart3, Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp, Info, Crown } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { GameMode } from '../types';
@@ -150,6 +150,8 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     onViewFriendStats?.(player);
   };
 
+  const MIN_MATCHES_FOR_LEADERBOARD = 15;
+
   const x01UserStats = useMemo(() => {
     return allUsers.map(user => {
       const userMatches = matchHistory.filter(m => m.mode !== GameMode.CRICKET && m.playerIds.includes(user.id));
@@ -163,7 +165,9 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
         games,
         winPercentage,
       };
-    }).sort((a, b) => b.winPercentage - a.winPercentage);
+    })
+      .filter((u) => u.games >= MIN_MATCHES_FOR_LEADERBOARD)
+      .sort((a, b) => b.winPercentage - a.winPercentage);
   }, [allUsers, matchHistory]);
 
   const cricketUserStats = useMemo(() => {
@@ -338,11 +342,17 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     if (!currentUser) return null;
 
     const averagesData = allUsers
-      .map(user => ({
-        name: user.username || user.email,
-        overall12: typeof user.overall12DartAvg === 'number' ? user.overall12DartAvg : undefined,
-      }))
-      .filter(d => d.overall12 != null)
+      .map(user => {
+        const x01Games = matchHistory.filter(
+          (m) => m.mode !== GameMode.CRICKET && m.playerIds.includes(user.id)
+        ).length;
+        return {
+          name: user.username || user.email,
+          overall12: typeof user.overall12DartAvg === 'number' ? user.overall12DartAvg : undefined,
+          games: x01Games,
+        };
+      })
+      .filter((d) => d.overall12 != null && d.games >= MIN_MATCHES_FOR_LEADERBOARD)
       .sort((a, b) => {
         const aVal = a.overall12 ?? 0;
         const bVal = b.overall12 ?? 0;
@@ -384,19 +394,6 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
       .filter((p) => p.counter180 >= 1)
       .sort((a, b) => {
         if (b.counter180 !== a.counter180) return b.counter180 - a.counter180;
-        return a.name.localeCompare(b.name);
-      });
-
-    const leaderboardWinStreak = allUsers
-      .map((u) => ({
-        id: u.id,
-        name: u.username || u.email,
-        bestWinStreak: typeof u.bestWinStreak === 'number' ? u.bestWinStreak : 0,
-        currentWinStreak: typeof u.currentWinStreak === 'number' ? u.currentWinStreak : 0,
-      }))
-      .filter((p) => p.bestWinStreak >= 1)
-      .sort((a, b) => {
-        if (b.bestWinStreak !== a.bestWinStreak) return b.bestWinStreak - a.bestWinStreak;
         return a.name.localeCompare(b.name);
       });
 
@@ -1256,52 +1253,6 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                     </button>
                   </div>
                   <div className="text-sm font-mono font-bold text-green-700 dark:text-green-300 tabular-nums">x{p.counter180}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {leaderboardWinStreak.length > 0 && (
-          <div className="order-6 bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-            <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200 text-center">
-              Best Win Streak Leaderboard
-            </h3>
-            <div className="space-y-2">
-              {leaderboardWinStreak.map((p, idx) => (
-                <div
-                  key={p.id}
-                  className={`flex items-center justify-between rounded-lg px-3 py-2 ${p.id === currentUser.id ? 'bg-green-50 dark:bg-green-900/20' : 'bg-slate-50 dark:bg-slate-800/50'}`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-9 h-9 rounded-full flex items-center justify-center relative ${p.id === currentUser.id ? 'bg-green-600' : 'bg-slate-200 dark:bg-slate-700'}`}>
-                      {idx === 0 && (
-                        <Crown
-                          size={14}
-                          className="absolute -top-1 -right-1 text-yellow-500"
-                        />
-                      )}
-                      <Flame
-                        size={18}
-                        className={p.id === currentUser.id ? 'text-white' : 'text-orange-500'}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handlePlayerClick(p.id)}
-                      className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100 hover:text-green-600 dark:hover:text-green-400 transition-colors text-left"
-                    >
-                      {p.name}
-                    </button>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="text-sm font-mono font-bold text-orange-500 tabular-nums">
-                      {p.bestWinStreak}
-                    </div>
-                    <div className="text-[10px] text-slate-400 dark:text-slate-500">
-                      now {p.currentWinStreak}
-                    </div>
-                  </div>
                 </div>
               ))}
             </div>
