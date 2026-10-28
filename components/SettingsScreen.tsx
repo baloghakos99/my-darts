@@ -1,16 +1,17 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { Button } from './Button';
-import { Moon, Sun, Flame } from 'lucide-react';
-import { recalculateAllWinStreaks } from '../utils/winStreak';
+import { Moon, Sun } from 'lucide-react';
+// import { Flame } from 'lucide-react';
+// import { recalculateAllWinStreaks } from '../utils/winStreak';
 
 type GameViewMode = 'all-in-one' | 'tabs' | 'per-turn';
 
 export const SettingsScreen: React.FC = () => {
   const { userProfile, updateSettings, profileLoading } = useAuth();
   const { isDarkMode, toggleDarkMode } = useTheme();
-  const [recalculatingStreaks, setRecalculatingStreaks] = useState(false);
+  // const [recalculatingStreaks, setRecalculatingStreaks] = useState(false);
 
   const currentMethod = userProfile?.settings?.gameViewMode || 'per-turn';
 
@@ -43,19 +44,19 @@ export const SettingsScreen: React.FC = () => {
     }
   };
 
-  const handleRecalculateWinStreaks = async () => {
-    if (recalculatingStreaks) return;
-    setRecalculatingStreaks(true);
-    try {
-      const { playersUpdated } = await recalculateAllWinStreaks();
-      alert(`Win streaks recalculated for ${playersUpdated} player${playersUpdated === 1 ? '' : 's'}.`);
-    } catch (error) {
-      console.error('Failed to recalculate win streaks:', error);
-      alert('Could not recalculate win streaks. Check the console for details.');
-    } finally {
-      setRecalculatingStreaks(false);
-    }
-  };
+  // const handleRecalculateWinStreaks = async () => {
+  //   if (recalculatingStreaks) return;
+  //   setRecalculatingStreaks(true);
+  //   try {
+  //     const { playersUpdated } = await recalculateAllWinStreaks();
+  //     alert(`Win streaks recalculated for ${playersUpdated} player${playersUpdated === 1 ? '' : 's'}.`);
+  //   } catch (error) {
+  //     console.error('Failed to recalculate win streaks:', error);
+  //     alert('Could not recalculate win streaks. Check the console for details.');
+  //   } finally {
+  //     setRecalculatingStreaks(false);
+  //   }
+  // };
 
   return (
     <div className="flex flex-col h-full max-w-5xl mx-auto p-2 sm:p-4">
@@ -132,7 +133,7 @@ export const SettingsScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Win streaks */}
+      {/* Win streaks — temporarily hidden
       <div className="w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-6 mb-6">
         <div className="flex items-center justify-between gap-4">
           <div>
@@ -154,6 +155,7 @@ export const SettingsScreen: React.FC = () => {
           </Button>
         </div>
       </div>
+      */}
 
       {/* Cache */}
       <div className="w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-6">
