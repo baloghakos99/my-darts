@@ -550,6 +550,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
     setActiveTournamentId(newTournament.id); // NEW: Set the ID to trigger listener
     setActiveMatch(null);
+    setView('tournament');
   };
 
   const generateTiebreakerMatches = async (playerIds: string[]) => {
@@ -938,10 +939,25 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     setActiveMatch(null);
   };
 
-  const quitTournament = () => {
-    if (window.confirm('Are you sure you want to quit this tournament? It will not be saved.')) {
-      setView('setup');
-      setActiveTournamentId(null); // NEW: Clear the active tournament ID
+  const quitTournament = async () => {
+    if (!window.confirm('Are you sure you want to delete this tournament? This cannot be undone.')) {
+      return;
+    }
+    const tournamentId = activeTournament?.id ?? activeTournamentId;
+
+    // Clear local tournament/match first so App auto-switch won't force tournament view
+    setActiveMatch(null);
+    setActiveTournament(null);
+    setActiveTournamentId(null);
+    localStorage.removeItem('darts_active_tournament_id');
+    setView('setup');
+
+    if (tournamentId) {
+      try {
+        await deleteDoc(doc(db, 'tournaments', tournamentId));
+      } catch (e) {
+        console.error('Error deleting tournament:', e);
+      }
     }
   };
 

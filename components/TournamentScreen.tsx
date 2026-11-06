@@ -327,7 +327,7 @@ export const TournamentScreen: React.FC = () => {
             </p>
         </div>
         <button onClick={quitTournament} className="text-xs text-red-400 hover:text-red-600 underline">
-            Abandon Tournament
+            Delete Tournament
         </button>
       </div>
 
