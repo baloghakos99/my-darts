@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Undo2, SkipForward, Ban, SkipBack } from 'lucide-react';
 import { ScoreboardX01 } from './ScoreboardX01';
-import { GameMode } from '../types';
+import { GameMode, isBotPlayerId } from '../types';
 import { Button } from './Button';
 import { checkX01Bust } from '../utils/scoring';
 import { useGame } from '../context/GameContext';
@@ -14,7 +14,7 @@ import { WinnerOnlyMatchPicker } from './WinnerOnlyMatchPicker';
 type GameViewMode = 'all-in-one' | 'tabs' | 'per-turn';
 
 export const GameScreen2: React.FC = () => {
-  const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder, selectWinnerOnly } = useGame();
+  const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder, selectWinnerOnly, playBotTurn } = useGame();
   const [mobileTab, setMobileTab] = useState<'S' | 'D' | 'T'>('S'); // For mobile layout
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { userProfile, updateSettings, profileLoading } = useAuth();
@@ -65,6 +65,27 @@ export const GameScreen2: React.FC = () => {
     }
   };
 
+  const currentPlayerId = activeMatch?.players[activeMatch.currentTurnIndex]?.playerId;
+  const isBotTurn =
+    !!activeMatch?.isBotMatch &&
+    !!currentPlayerId &&
+    isBotPlayerId(currentPlayerId) &&
+    !activeMatch.isFinished;
+
+  useEffect(() => {
+    if (!activeMatch || !isBotTurn) return;
+    if (activeMatch.currentTurnHits.length > 0) return;
+    const t = window.setTimeout(() => playBotTurn(), 600);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeMatch?.id,
+    activeMatch?.currentTurnIndex,
+    activeMatch?.isFinished,
+    activeMatch?.currentTurnHits.length,
+    isBotTurn,
+  ]);
+
   if (!activeMatch) return null;
 
   // Calculate turn state to disable inputs
@@ -72,7 +93,7 @@ export const GameScreen2: React.FC = () => {
   const turnStartScore = activeMatch.turnStartPlayers[activeMatch.currentTurnIndex]?.currentScore;
   const isBust = activeMatch.mode !== GameMode.CRICKET && checkX01Bust(turnStartScore, activeMatch.currentTurnHits, activeMatch.checkoutMode);
   
-  const isInputDisabled = turnLimitReached || isBust;
+  const isInputDisabled = turnLimitReached || isBust || isBotTurn;
 
   const winnerOnlyMode = !!activeMatch.winnerOnly;
   const winnerOnlyActive = winnerOnlyMode && !activeMatch.isFinished;
@@ -292,10 +313,11 @@ export const GameScreen2: React.FC = () => {
         <Button 
             variant="primary" 
             size="lg" 
-            className={`flex-1 py-4 text-base font-bold transition-all ${isInputDisabled && !activeMatch.isFinished ? 'bg-green-700 ring-4 ring-green-100 ring-offset-0 shadow-lg animate-pulse' : 'bg-green-600 hover:bg-green-700'}`}
+            className={`flex-1 py-4 text-base font-bold transition-all ${isInputDisabled && !isBotTurn && !activeMatch.isFinished ? 'bg-green-700 ring-4 ring-green-100 ring-offset-0 shadow-lg animate-pulse' : 'bg-green-600 hover:bg-green-700'}`}
             onClick={nextPlayer}
+            disabled={isBotTurn}
         >
-            Next Player <SkipForward className="ml-2 h-5 w-4" />
+            {isBotTurn ? 'Bot throwing…' : <>Next Player <SkipForward className="ml-2 h-5 w-4" /></>}
         </Button>
       </div>
     </div>

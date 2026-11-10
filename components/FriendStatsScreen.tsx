@@ -103,7 +103,7 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
   const x01Matches = useMemo(
     () =>
       friendId
-        ? matchHistory.filter((m) => m.playerIds.includes(friendId) && m.mode !== GameMode.CRICKET)
+        ? matchHistory.filter((m) => !m.isBotMatch && m.playerIds.includes(friendId) && m.mode !== GameMode.CRICKET)
         : [],
     [matchHistory, friendId]
   );

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Undo2, SkipForward, Ban, SkipBack, Delete } from 'lucide-react';
 import { ScoreboardX01 } from './ScoreboardX01';
-import { GameMode } from '../types';
+import { GameMode, isBotPlayerId } from '../types';
 import { Button } from './Button';
 import { checkX01Bust } from '../utils/scoring';
 import { useGame } from '../context/GameContext';
@@ -14,7 +14,7 @@ import { WinnerOnlyMatchPicker } from './WinnerOnlyMatchPicker';
 type GameViewMode = 'all-in-one' | 'tabs' | 'per-turn';
 
 export const GameScreen3: React.FC = () => {
-  const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder, selectWinnerOnly } = useGame();
+  const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder, selectWinnerOnly, playBotTurn } = useGame();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
   const { userProfile, updateSettings, profileLoading } = useAuth();
@@ -59,6 +59,27 @@ export const GameScreen3: React.FC = () => {
     }
   };
 
+  const currentPlayerId = activeMatch?.players[activeMatch.currentTurnIndex]?.playerId;
+  const isBotTurn =
+    !!activeMatch?.isBotMatch &&
+    !!currentPlayerId &&
+    isBotPlayerId(currentPlayerId) &&
+    !activeMatch.isFinished;
+
+  useEffect(() => {
+    if (!activeMatch || !isBotTurn) return;
+    if (activeMatch.currentTurnHits.length > 0) return;
+    const t = window.setTimeout(() => playBotTurn(), 600);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeMatch?.id,
+    activeMatch?.currentTurnIndex,
+    activeMatch?.isFinished,
+    activeMatch?.currentTurnHits.length,
+    isBotTurn,
+  ]);
+
   if (!activeMatch) return null;
 
   const handleNumberPress = (num: number) => {
@@ -102,7 +123,7 @@ export const GameScreen3: React.FC = () => {
   const winnerOnlyMode = !!activeMatch.winnerOnly;
   const winnerOnlyActive = winnerOnlyMode && !activeMatch.isFinished;
 
-  const isInputDisabled = winnerOnlyActive || turnLimitReached || isBust;
+  const isInputDisabled = winnerOnlyActive || turnLimitReached || isBust || isBotTurn;
   const showTurnFeedback =
     activeMatch.currentTurnHits.length > 0 ||
     isBust ||
@@ -313,11 +334,11 @@ export const GameScreen3: React.FC = () => {
         <Button 
             variant="primary" 
             size="lg" 
-            className={`flex-1 py-4 text-base font-bold transition-all ${isInputDisabled && !activeMatch.isFinished ? 'bg-green-700 ring-4 ring-green-100 ring-offset-0 shadow-lg animate-pulse' : 'bg-green-600 hover:bg-green-700'}`}
+            className={`flex-1 py-4 text-base font-bold transition-all ${isInputDisabled && !isBotTurn && !activeMatch.isFinished ? 'bg-green-700 ring-4 ring-green-100 ring-offset-0 shadow-lg animate-pulse' : 'bg-green-600 hover:bg-green-700'}`}
             onClick={nextPlayer} // The button is only clickable when the turn is complete
-            disabled={!isInputDisabled}
+            disabled={!isInputDisabled || isBotTurn}
         >
-            Next Player <SkipForward className="ml-2 h-5 w-4" />
+            {isBotTurn ? 'Bot throwing…' : <>Next Player <SkipForward className="ml-2 h-5 w-4" /></>}
         </Button>
       </div>
     </div>

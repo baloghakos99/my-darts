@@ -7,11 +7,12 @@ export type WinStreakResult = {
   currentWinStreak: number;
 };
 
-/** Matches that count toward win streak: 1v1 non-Cricket (X01 + winner-only). */
+/** Matches that count toward win streak: 1v1 non-Cricket (X01 + winner-only). Bot practice excluded. */
 export const isEligibleWinStreakMatch = (
-  match: Pick<MatchSummary, 'mode' | 'playerIds' | 'winnerId'>
+  match: Pick<MatchSummary, 'mode' | 'playerIds' | 'winnerId' | 'isBotMatch'>
 ): boolean => {
   if (!match.winnerId) return false;
+  if (match.isBotMatch) return false;
   if (match.mode === GameMode.CRICKET || match.mode === 'Cricket') return false;
   if (!Array.isArray(match.playerIds) || match.playerIds.length !== 2) return false;
   return true;

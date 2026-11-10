@@ -18,9 +18,14 @@ export const GameHeader: React.FC<GameHeaderProps> = ({
 }) => {
   return (
     <div className="flex items-center justify-between mb-4">
-      <div className="flex items-baseline gap-2">
+      <div className="flex items-baseline gap-2 flex-wrap">
         <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 font-[Roboto_Slab]">{modeLabel}</h2>
         <span className="text-sm text-slate-400 dark:text-slate-500">Round {Math.floor(activeMatch.history.length / activeMatch.players.length) + 1}</span>
+        {activeMatch.isBotMatch && (
+          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">
+            Vs Bot · {activeMatch.botAvgMin ?? '?'}–{activeMatch.botAvgMax ?? '?'} avg
+          </span>
+        )}
       </div>
       <div className="flex gap-2 items-center">
         {turnTotal !== undefined && (

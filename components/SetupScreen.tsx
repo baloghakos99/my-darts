@@ -2,9 +2,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useGame } from '../context/GameContext'; // Note: addPlayer/deletePlayer are no longer used here
 import { useAuth } from '../context/AuthContext';
-import { GameMode, CheckoutMode, CricketMode, TournamentFormat } from '../types';
+import { GameMode, CheckoutMode, CricketMode, TournamentFormat, BOT_AVG_BANDS, isBotPlayerId } from '../types';
+import { createBotPlayer } from '../utils/botPlay';
 import { Button } from './Button';
-import { Users, Trophy, Plus, Trash2, Medal, Target, Zap, Scale, UserPlus, X, GripVertical, Crown } from 'lucide-react';
+import { Users, Trophy, Plus, Trash2, Medal, Target, Zap, Scale, UserPlus, X, GripVertical, Crown, Bot } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
@@ -28,6 +29,8 @@ export const SetupScreen: React.FC = () => {
   const [isFriendsModalOpen, setIsFriendsModalOpen] = useState(false);
   const [friendProfiles, setFriendProfiles] = useState<any[]>([]);
   const [guestName, setGuestName] = useState('');
+  const [vsBot, setVsBot] = useState(false);
+  const [botAvgBandIndex, setBotAvgBandIndex] = useState(2); // default 40–45
 
   useEffect(() => {
     const fetchFriendProfiles = async () => {
@@ -60,10 +63,32 @@ export const SetupScreen: React.FC = () => {
     }
   }, [isTournament]);
 
+  // Keep Vs Bot lobby as user + bot only; force X01 when enabled
+  useEffect(() => {
+    if (!vsBot || !userProfile) return;
+    const band = BOT_AVG_BANDS[botAvgBandIndex] ?? BOT_AVG_BANDS[2];
+    const bot = createBotPlayer(band.min, band.max);
+    setMatchPlayers([userProfile, bot]);
+    if (mode === GameMode.CRICKET) {
+      setMode(GameMode.X01_501);
+    }
+    if (isTournament) setIsTournament(false);
+    if (winnerOnly) setWinnerOnly(false);
+  }, [vsBot, botAvgBandIndex, userProfile]);
+
   const matchesPlayed = useMemo(() => {
     if (!userProfile?.id) return 0;
-    return matchHistory.filter((m) => m.playerIds?.includes(userProfile.id)).length;
+    return matchHistory.filter(
+      (m) => !m.isBotMatch && m.playerIds?.includes(userProfile.id)
+    ).length;
   }, [matchHistory, userProfile?.id]);
+
+  const toggleVsBot = (enabled: boolean) => {
+    setVsBot(enabled);
+    if (!enabled && userProfile) {
+      setMatchPlayers([userProfile]);
+    }
+  };
 
   // Keep basic defaults for cup config in sync with player count.
   const totalPlayers = matchPlayers.length;
@@ -157,6 +182,13 @@ export const SetupScreen: React.FC = () => {
         cupConfig,
         winnerOnly
       );
+    } else if (vsBot) {
+      const band = BOT_AVG_BANDS[botAvgBandIndex] ?? BOT_AVG_BANDS[2];
+      startMatch(matchPlayers, mode, checkoutMode, cricketMode, false, {
+        isBotMatch: true,
+        botAvgMin: band.min,
+        botAvgMax: band.max,
+      });
     } else {
       startMatch(matchPlayers, mode, checkoutMode, cricketMode, winnerOnly);
     }
@@ -183,9 +215,11 @@ export const SetupScreen: React.FC = () => {
 
   const canStart = isTournament
     ? matchPlayers.length >= 2 && (tournamentFormat !== 'cup' || isCupConfigValid)
-    : matchPlayers.length > 0;
+    : vsBot
+      ? matchPlayers.length === 2 && (mode === GameMode.X01_301 || mode === GameMode.X01_501)
+      : matchPlayers.length > 0;
   const showCheckoutOptions = mode === GameMode.X01_301 || mode === GameMode.X01_501;
-  const showCricketOptions = mode === GameMode.CRICKET;
+  const showCricketOptions = mode === GameMode.CRICKET && !vsBot;
 
   return (
     <div className="max-w-md mx-auto p-6 space-y-6 pb-20">
@@ -199,18 +233,68 @@ export const SetupScreen: React.FC = () => {
           <button 
             className={`flex-1 py-2 text-sm font-bold rounded-md transition-all leading-tight ${!isTournament ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-500 dark:text-slate-400'}`}
             onClick={() => setIsTournament(false)}
+            disabled={vsBot}
           >
               Quick Match
           </button>
           <button 
-            className={`flex-1 py-2 text-sm font-bold rounded-md transition-all flex items-center justify-center gap-2 leading-tight ${isTournament ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-500 dark:text-slate-400'}`}
-            onClick={() => setIsTournament(true)}
+            className={`flex-1 py-2 text-sm font-bold rounded-md transition-all flex items-center justify-center gap-2 leading-tight ${isTournament ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-500 dark:text-slate-400'} ${vsBot ? 'opacity-40 cursor-not-allowed' : ''}`}
+            onClick={() => { if (!vsBot) setIsTournament(true); }}
+            disabled={vsBot}
           >
               <Medal size={14} /> Tournament
           </button>
       </div>
 
+      {/* Vs Bot practice */}
+      <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
+              <Bot size={16} />
+              Vs Bot (X01 practice)
+            </label>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              1v1 vs CPU. Saved separately — does not count toward your stats.
+            </p>
+          </div>
+          <button
+            onClick={() => toggleVsBot(!vsBot)}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 ${
+              vsBot ? 'bg-green-600' : 'bg-slate-200 dark:bg-slate-700'
+            }`}
+            role="switch"
+            aria-checked={vsBot}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition-transform ${
+                vsBot ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+        {vsBot && (
+          <div className="space-y-2 animate-in fade-in slide-in-from-top-2">
+            <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+              Bot average band
+            </label>
+            <select
+              value={botAvgBandIndex}
+              onChange={(e) => setBotAvgBandIndex(Number(e.target.value))}
+              className="w-full p-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
+            >
+              {BOT_AVG_BANDS.map((band, i) => (
+                <option key={band.label} value={i}>
+                  {band.name} (avg:{band.label}, CO:{Math.round(band.checkoutMin * 100)}–{Math.round(band.checkoutMax * 100)}%)
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+
       {/* Winner-only (pub counter) Toggle */}
+      {!vsBot && (
       <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-700">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -238,6 +322,7 @@ export const SetupScreen: React.FC = () => {
           </button>
         </div>
       </div>
+      )}
 
       {/* Tournament format selection */}
       {isTournament && (
@@ -274,19 +359,23 @@ export const SetupScreen: React.FC = () => {
       <div className="space-y-3">
         <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Game Mode</label>
         <div className="grid grid-cols-3 gap-2">
-          {Object.values(GameMode).map((m) => (
+          {Object.values(GameMode).map((m) => {
+            const cricketBlocked = vsBot && m === GameMode.CRICKET;
+            return (
             <button
               key={m}
-              onClick={() => setMode(m)}
+              onClick={() => { if (!cricketBlocked) setMode(m); }}
+              disabled={cricketBlocked}
               className={`py-3 px-2 rounded-lg font-bold text-sm transition-all border-2 leading-tight ${
                 mode === m 
                   ? 'border-green-600 bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 shadow-md scale-105' 
                   : 'border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-400 dark:text-slate-500 hover:border-slate-300 dark:hover:border-slate-500'
-              }`}
+              } ${cricketBlocked ? 'opacity-40 cursor-not-allowed' : ''}`}
             >
               {m}
             </button>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -358,6 +447,7 @@ export const SetupScreen: React.FC = () => {
 
 
       {/* --- Player Management Section --- */}
+      {!vsBot && (
       <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-700">
         <label className="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Add Guest Player</label>
         <div className="flex gap-2">
@@ -393,6 +483,7 @@ export const SetupScreen: React.FC = () => {
         </div>
 
       </div>
+      )}
 
       {/* --- Match Roster --- */}
       <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-700">
@@ -422,15 +513,22 @@ export const SetupScreen: React.FC = () => {
                             </div>
                             <div className="flex flex-col">
                               <span className="font-medium">{player.username || player.email}</span>
-                              {player.isGuest && <span className="text-xs text-slate-400 dark:text-slate-500">Guest</span>}
+                              {(player.isBot || isBotPlayerId(player.id)) && (
+                                <span className="text-xs text-blue-500 dark:text-blue-400">Bot</span>
+                              )}
+                              {player.isGuest && !player.isBot && !isBotPlayerId(player.id) && (
+                                <span className="text-xs text-slate-400 dark:text-slate-500">Guest</span>
+                              )}
                               {index === 0 && (
                                 <span className="text-xs text-yellow-600 font-bold flex items-center gap-1"><Crown size={12} /> Starting Player</span>
                               )}
                             </div>
                           </div>
+                          {!vsBot && (
                           <button onClick={() => removePlayerFromMatch(player.id)} className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-600 opacity-50 group-hover:opacity-100 transition-opacity">
                               <Trash2 size={14} />
                           </button>
+                          )}
                         </div>
                       )}
                     </Draggable>

@@ -154,7 +154,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
 
   const x01UserStats = useMemo(() => {
     return allUsers.map(user => {
-      const userMatches = matchHistory.filter(m => m.mode !== GameMode.CRICKET && m.playerIds.includes(user.id));
+      const userMatches = matchHistory.filter(m => !m.isBotMatch && m.mode !== GameMode.CRICKET && m.playerIds.includes(user.id));
       const games = userMatches.length;
       const wins = userMatches.filter(m => m.winnerId === user.id).length;
       const winPercentage = games > 0 ? (wins / games) * 100 : 0;
@@ -172,7 +172,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
 
   const cricketUserStats = useMemo(() => {
     return allUsers.map(user => {
-      const userMatches = matchHistory.filter(m => m.mode === GameMode.CRICKET && m.playerIds.includes(user.id));
+      const userMatches = matchHistory.filter(m => !m.isBotMatch && m.mode === GameMode.CRICKET && m.playerIds.includes(user.id));
       const games = userMatches.length;
       const wins = userMatches.filter(m => m.winnerId === user.id).length;
       const winPercentage = games > 0 ? (wins / games) * 100 : 0;
@@ -344,7 +344,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     const averagesData = allUsers
       .map(user => {
         const x01Games = matchHistory.filter(
-          (m) => m.mode !== GameMode.CRICKET && m.playerIds.includes(user.id)
+          (m) => !m.isBotMatch && m.mode !== GameMode.CRICKET && m.playerIds.includes(user.id)
         ).length;
         return {
           name: user.username || user.email,
@@ -368,7 +368,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     })();
 
     // X01 Stats
-    const x01Matches = matchHistory.filter(m => m.playerIds.includes(currentUser.id) && m.mode !== GameMode.CRICKET);
+    const x01Matches = matchHistory.filter(m => !m.isBotMatch && m.playerIds.includes(currentUser.id) && m.mode !== GameMode.CRICKET);
     const x01Wins = x01Matches.filter(m => m.winnerId === currentUser.id).length;
     const x01Games = x01Matches.length;
     const x01PieData = x01Games > 0 ? [
@@ -377,7 +377,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     ] : [];
 
     // Cricket Stats
-    const cricketMatches = matchHistory.filter(m => m.playerIds.includes(currentUser.id) && m.mode === GameMode.CRICKET);
+    const cricketMatches = matchHistory.filter(m => !m.isBotMatch && m.playerIds.includes(currentUser.id) && m.mode === GameMode.CRICKET);
     const cricketWins = cricketMatches.filter(m => m.winnerId === currentUser.id).length;
     const cricketGames = cricketMatches.length;
     const cricketPieData = cricketGames > 0 ? [
@@ -435,7 +435,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
       }
 
       matchHistory
-        .filter((m) => m.mode !== GameMode.CRICKET)
+        .filter((m) => !m.isBotMatch && m.mode !== GameMode.CRICKET)
         .filter((m) => m.playerIds?.includes(currentUser.id))
         .forEach((m) => {
           const dateStr = m.date;
@@ -1469,6 +1469,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
       // AND one of them was the winner.
       // 1. Find all matches where both players were present.
       const commonMatches = matchHistory.filter(m =>
+          !m.isBotMatch &&
           m.playerIds.includes(h2hPlayer1) && m.playerIds.includes(h2hPlayer2) &&
           (m.winnerId === h2hPlayer1 || m.winnerId === h2hPlayer2)
       );
@@ -1975,6 +1976,11 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
             <div className="flex justify-between items-start mb-2">
                 <div>
                     <span className="inline-block px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 mr-2">{match.mode}</span>
+                    {match.isBotMatch && (
+                      <span className="inline-block px-2 py-1 bg-blue-100 dark:bg-blue-900/40 rounded text-xs font-bold text-blue-700 dark:text-blue-300 mb-1 mr-2">
+                        Vs Bot{match.botAvgMin != null ? ` · ${match.botAvgMin}–${match.botAvgMax}` : ''}
+                      </span>
+                    )}
                     <span className="text-xs text-slate-400 dark:text-slate-500">{new Date(match.date).toLocaleDateString()}</span>
                 </div>
                 <div className="text-right">

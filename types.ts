@@ -81,6 +81,13 @@ export interface Match {
    * X01 averaging/stat updates are skipped for this match.
    */
   winnerOnly?: boolean;
+
+  /**
+   * Practice match vs CPU bot. Saved for future bot-stats, excluded from live player stats.
+   */
+  isBotMatch?: boolean;
+  botAvgMin?: number;
+  botAvgMax?: number;
   
   // Tournament context (optional)
   tournamentId?: string;
@@ -101,7 +108,39 @@ export interface MatchSummary {
   winnerName: string;     // Display winner
   finalScores: { playerId: string; name: string; score: number }[];
   history?: Turn[];       // Full turn-by-turn record
+  /** Practice vs bot — excluded from current player stats aggregations */
+  isBotMatch?: boolean;
+  botAvgMin?: number;
+  botAvgMax?: number;
 }
+
+/** Avg band + realistic checkout success rate (when on a finish) + skill label + display name. */
+export const BOT_AVG_BANDS: {
+  min: number;
+  max: number;
+  label: string;
+  checkoutMin: number;
+  checkoutMax: number;
+  skillLabel: string;
+  name: string;
+}[] = [
+  { min: 30, max: 35, label: '30–35', checkoutMin: 0.08, checkoutMax: 0.12, skillLabel: 'Kezdő / alkalmi', name: 'Rookie Rob' },
+  { min: 35, max: 40, label: '35–40', checkoutMin: 0.1, checkoutMax: 0.14, skillLabel: 'Kezdő / fejlődő', name: 'Soft-Tip Sam' },
+  { min: 40, max: 45, label: '40–45', checkoutMin: 0.12, checkoutMax: 0.17, skillLabel: 'Kocsmai / amatőr', name: 'Pub Pete' },
+  { min: 45, max: 50, label: '45–50', checkoutMin: 0.15, checkoutMax: 0.2, skillLabel: 'Stabil amatőr', name: 'Steady Steve' },
+  { min: 50, max: 55, label: '50–55', checkoutMin: 0.18, checkoutMax: 0.24, skillLabel: 'Haladó amatőr', name: 'Double Dave' },
+  { min: 55, max: 60, label: '55–60', checkoutMin: 0.22, checkoutMax: 0.28, skillLabel: 'Alsóbb ligás klub', name: 'League Larry' },
+  { min: 60, max: 65, label: '60–65', checkoutMin: 0.25, checkoutMax: 0.32, skillLabel: 'Erős klubjátékos', name: 'Checkout Chris' },
+  { min: 65, max: 70, label: '65–70', checkoutMin: 0.3, checkoutMax: 0.37, skillLabel: 'Megyei / NB alja', name: 'Triple Tony' },
+  { min: 70, max: 75, label: '70–75', checkoutMin: 0.35, checkoutMax: 0.42, skillLabel: 'Kiváló amatőr / félprofi', name: 'Bullseye Bill' },
+];
+
+export const getBotAvgBand = (avgMin: number, avgMax: number) =>
+  BOT_AVG_BANDS.find((b) => b.min === avgMin && b.max === avgMax) ??
+  BOT_AVG_BANDS.find((b) => avgMin >= b.min && avgMax <= b.max) ??
+  BOT_AVG_BANDS[2];
+
+export const isBotPlayerId = (id: string): boolean => id.startsWith('bot_');
 
 // --- Tournament Types ---
 

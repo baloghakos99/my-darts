@@ -4,6 +4,8 @@ import { GameMode, Hit, Match, MatchSummary, PlayerScore, Tournament, Tournament
 import { useAuth } from './AuthContext'; // Import useAuth
 import { calculateX01Remaining, checkX01Bust, processCricketHit, CRICKET_NUMBERS } from '../utils/scoring';
 import { isEligibleWinStreakMatch } from '../utils/winStreak';
+import { generateBotVisitHit } from '../utils/botPlay';
+import { isBotPlayerId } from '../types';
 
 // Firebase Imports
 import { db } from '../firebase';
@@ -34,8 +36,10 @@ interface GameContextType {
     mode: GameMode,
     checkoutMode: CheckoutMode,
     cricketMode: CricketMode,
-    winnerOnly: boolean
+    winnerOnly: boolean,
+    botOptions?: { isBotMatch: boolean; botAvgMin: number; botAvgMax: number }
   ) => void;
+  playBotTurn: () => void;
   createTournament: (
     players: any[],
     mode: GameMode,
@@ -155,9 +159,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       }
       const playerIds = activeMatch.players.map(p => p.playerId);
       const promises = playerIds.map(id => {
-        // If it's a guest player, don't fetch from DB
-        if (id.startsWith('guest_')) {
-          return Promise.resolve(null); // Return a resolved promise with null
+        // Guest / bot players are not in the users collection
+        if (id.startsWith('guest_') || isBotPlayerId(id)) {
+          return Promise.resolve(null);
         }
         return getDoc(doc(db, 'users', id));
       });
@@ -165,10 +169,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       const profiles = snaps
         .map((s, index) => {
           if (s === null) {
-            // For guests, find their original data from the match object
-            const guestPlayer = activeMatch.players.find(p => p.playerId === playerIds[index]) as any;
-            // The username was stored on the initial player object, not in the ID.
-            return { id: playerIds[index], username: guestPlayer?.username || 'Guest', isGuest: true };
+            const localPlayer = activeMatch.players.find(p => p.playerId === playerIds[index]) as any;
+            const isBot = isBotPlayerId(playerIds[index]);
+            return {
+              id: playerIds[index],
+              username: localPlayer?.username || (isBot ? 'Bot' : 'Guest'),
+              isGuest: true,
+              isBot,
+            };
           }
           if (s.exists()) return { id: s.id, ...s.data() };
           return null;
@@ -309,7 +317,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     mode: GameMode,
     checkoutMode: CheckoutMode,
     cricketMode: CricketMode,
-    winnerOnly: boolean
+    winnerOnly: boolean,
+    botOptions?: { isBotMatch: boolean; botAvgMin: number; botAvgMax: number }
   ) => {
     // Player profiles will be fetched by the useEffect hook.
     // We just need the IDs to create the match structure.
@@ -317,7 +326,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
     const matchPlayers: PlayerScore[] = players.map((p) => ({
       playerId: p.id,
-      username: p.username, // Carry over the username for guests
+      username: p.username, // Carry over the username for guests/bots
       currentScore: initialScore,
       cricketMarks: {},
       initialScore: initialScore,
@@ -337,21 +346,45 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       winnerId: null,
       isFinished: false,
       winnerOnly: !!winnerOnly,
+      ...(botOptions?.isBotMatch
+        ? {
+            isBotMatch: true,
+            botAvgMin: botOptions.botAvgMin,
+            botAvgMax: botOptions.botAvgMax,
+          }
+        : {}),
     };
 
     setActiveMatch(newMatch);
-    setActiveTournamentId(activeTournament.id); // NEW: Ensure activeTournamentId is set
+    if (activeTournament?.id) {
+      setActiveTournamentId(activeTournament.id);
+    }
   };
 
   const rematchReversed = () => {
     if (!activeMatch) return;
-    const players = [...activeMatch.players].reverse(); // This will not work as expected if guests are involved, simple reversal of IDs is better
-    const playerIds = activeMatch.players.map(p => ({id: p.playerId, username: (p as any).username})).reverse();
+    const playerIds = activeMatch.players
+      .map((p) => ({ id: p.playerId, username: (p as any).username }))
+      .reverse();
     const mode = activeMatch.mode;
     const checkoutMode = activeMatch.checkoutMode;
     const cricketMode = activeMatch.cricketMode;
+    const botOptions = activeMatch.isBotMatch
+      ? {
+          isBotMatch: true,
+          botAvgMin: activeMatch.botAvgMin ?? 40,
+          botAvgMax: activeMatch.botAvgMax ?? 45,
+        }
+      : undefined;
 
-    startMatch(playerIds, mode, checkoutMode, cricketMode, !!activeMatch.winnerOnly);
+    startMatch(
+      playerIds,
+      mode,
+      checkoutMode!,
+      cricketMode!,
+      !!activeMatch.winnerOnly,
+      botOptions
+    );
   };
 
   const selectWinnerOnly = (winnerId: string) => {
@@ -1205,6 +1238,64 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     });
   };
 
+  /** Auto-play one visit for the bot, then advance (or leave finished for MatchFinishedScreen). */
+  const playBotTurn = () => {
+    setActiveMatch((prev) => {
+      if (!prev || prev.isFinished || prev.winnerOnly) return prev;
+      if (!prev.isBotMatch) return prev;
+
+      const current = prev.players[prev.currentTurnIndex];
+      if (!current || !isBotPlayerId(current.playerId)) return prev;
+      if (prev.currentTurnHits.length > 0) return prev;
+
+      const remaining =
+        prev.turnStartPlayers[prev.currentTurnIndex]?.currentScore ?? current.currentScore;
+      const hit = generateBotVisitHit(
+        remaining,
+        prev.checkoutMode ?? 'Any',
+        prev.botAvgMin ?? 40,
+        prev.botAvgMax ?? 45
+      );
+      const newHits = [hit];
+      const { updatedPlayers, winnerId, bust } = calculateTurnResult(
+        prev.turnStartPlayers,
+        newHits,
+        prev.mode,
+        prev.currentTurnIndex,
+        prev.checkoutMode,
+        prev.cricketMode
+      );
+
+      const withHit: Match = {
+        ...prev,
+        players: updatedPlayers,
+        currentTurnHits: newHits,
+        winnerId: winnerId,
+        isFinished: !!winnerId,
+      };
+
+      if (withHit.isFinished) {
+        return withHit;
+      }
+
+      const turn: Turn = {
+        playerId: current.playerId,
+        hits: newHits,
+        startScore: remaining,
+        turnStartPlayers: prev.turnStartPlayers,
+        isBust: bust,
+      };
+      const nextIdx = (prev.currentTurnIndex + 1) % prev.players.length;
+      return {
+        ...withHit,
+        turnStartPlayers: JSON.parse(JSON.stringify(updatedPlayers)),
+        currentTurnIndex: nextIdx,
+        history: [turn, ...prev.history],
+        currentTurnHits: [],
+      };
+    });
+  };
+
   const generateNextKnockoutRoundIfNeeded = (
     currentMatches: TournamentMatch[],
     tournament: Tournament
@@ -1362,13 +1453,20 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
           ...(activeMatch.cricketMode != null && { cricketMode: activeMatch.cricketMode }),
           ...(activeMatch.tournamentId != null && { tournamentId: activeMatch.tournamentId }),
           ...(activeMatch.tournamentMatchId != null && { tournamentMatchId: activeMatch.tournamentMatchId }),
+          ...(activeMatch.isBotMatch
+            ? {
+                isBotMatch: true,
+                botAvgMin: activeMatch.botAvgMin,
+                botAvgMax: activeMatch.botAvgMax,
+              }
+            : {}),
           playerIds: activeMatch.players.map(p => p.playerId),
           winnerId: activeMatch.winnerId || '',
           winnerName: matchPlayerProfiles.find(p => p.id === activeMatch.winnerId)?.username || 'Unknown',
-          playerNames: activeMatch.players.map(p => matchPlayerProfiles.find(pl => pl.id === p.playerId)?.username || 'Unknown'),
+          playerNames: activeMatch.players.map(p => matchPlayerProfiles.find(pl => pl.id === p.playerId)?.username || (p as any).username || 'Unknown'),
           finalScores: activeMatch.players.map(p => ({
               playerId: p.playerId,
-              name: matchPlayerProfiles.find(pl => pl.id === p.playerId)?.username || 'Unknown',
+              name: matchPlayerProfiles.find(pl => pl.id === p.playerId)?.username || (p as any).username || 'Unknown',
               score: p.currentScore
             })
           ),
@@ -1383,6 +1481,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     }
     }
 
+    // Bot practice matches are saved but excluded from live player stats
+    if (!activeMatch.isBotMatch) {
     // Update Player Stats in Firestore
     const isX01 = activeMatch.mode === GameMode.X01_301 || activeMatch.mode === GameMode.X01_501;
     const streakEligible = isEligibleWinStreakMatch({
@@ -1455,6 +1555,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         console.error(`Error updating stats for player ${mp.playerId}:`, e);
       }
     }));
+    }
 
     // Handle Tournament Update
     if (activeMatch.tournamentId && activeMatch.tournamentMatchId && activeTournament) {
@@ -1515,7 +1616,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     <GameContext.Provider value={{ 
         activeMatch, activeTournament, tournamentHistory,
         startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, startCupKnockoutStage, switchTournamentMatchWinner, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
-        addHit, undoLastHit, selectWinnerOnly, nextPlayer, matchHistory, endMatch, resumeMatch, 
+        addHit, undoLastHit, selectWinnerOnly, nextPlayer, playBotTurn, matchHistory, endMatch, resumeMatch, 
         exportData, matchPlayerProfiles,
         setupPlayers, setSetupPlayers,
         setupMode, setSetupMode,
