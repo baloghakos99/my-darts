@@ -53,6 +53,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
   const [medalTooltipVisible, setMedalTooltipVisible] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [showCricketCharts, setShowCricketCharts] = useState(true);
+  const [pubCounterTournamentsOnly, setPubCounterTournamentsOnly] = useState(false);
   // Wins/Losses period selector for the weekly/monthly charts in the overview tab.
   // "month" => show weeks for one month (with month stepper)
   // "year"  => show months for a year (filtering to months that have data)
@@ -189,12 +190,17 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
 
   const tournamentStats = useMemo(() => {
     if (!userProfile) return [];
+    const relevantTournaments = tournamentHistory.filter(
+      (t) =>
+        t.status === 'finished' &&
+        (!pubCounterTournamentsOnly || !!t.winnerOnly)
+    );
     const stats = allUsers.map(user => {
       let first = 0;
       let second = 0;
       let third = 0;
-      const tournamentsPlayed = tournamentHistory.filter(
-        t => t.playerIds.includes(user.id) && t.status === 'finished'
+      const tournamentsPlayed = relevantTournaments.filter(
+        t => t.playerIds.includes(user.id)
       );
 
       tournamentsPlayed.forEach(t => {
@@ -242,7 +248,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
       }
       return a.name.localeCompare(b.name);
     });
-  }, [allUsers, tournamentHistory]);
+  }, [allUsers, tournamentHistory, pubCounterTournamentsOnly]);
 
 
   const RADIAN = Math.PI / 180;
@@ -2044,7 +2050,8 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
         (t) =>
           t.status === 'finished' &&
           userProfile &&
-          t.playerIds.includes(userProfile.id)
+          t.playerIds.includes(userProfile.id) &&
+          (!pubCounterTournamentsOnly || !!t.winnerOnly)
       )
       .sort(
         (a, b) =>
@@ -2116,10 +2123,26 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
 
     return (
         <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4">
+            <label className="flex items-center gap-2 cursor-pointer select-none w-fit">
+              <input
+                type="checkbox"
+                checked={pubCounterTournamentsOnly}
+                onChange={(e) => setPubCounterTournamentsOnly(e.target.checked)}
+                className="rounded border-slate-300 text-green-600 focus:ring-green-500"
+              />
+              <span className="text-sm text-slate-600 dark:text-slate-300">
+                Pub counter tournaments only
+              </span>
+            </label>
+
             {tournamentStats.length === 0 || !tournamentStats.some(s => s.tournamentsPlayed > 0) ? (
                 <div className="text-center py-12 text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800 rounded-xl border border-dashed border-slate-300 dark:border-slate-600">
                     <Trophy className="mx-auto mb-2 opacity-20" size={48} />
-                    <p>No tournament history found.</p>
+                    <p>
+                      {pubCounterTournamentsOnly
+                        ? 'No pub counter tournament history found.'
+                        : 'No tournament history found.'}
+                    </p>
                 </div>
             ) : (
                 <>
@@ -2350,6 +2373,9 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                                 const userPlacementIndex = t.standings ? t.standings.findIndex((s: any) => s.playerId === userProfile?.id) : -1;
                                 const placementLabel = userPlacementIndex === 0 ? '🥇' : userPlacementIndex === 1 ? '🥈' : userPlacementIndex === 2 ? '🥉' : userPlacementIndex >= 0 ? `#${userPlacementIndex + 1}` : null;
                                 const placementColor = userPlacementIndex === 0 ? 'text-yellow-500' : userPlacementIndex === 1 ? 'text-slate-400' : userPlacementIndex === 2 ? 'text-orange-500' : 'text-slate-500 dark:text-slate-400';
+                                const hasAvg9 = !!t.standings?.some((s: any) => s.tournamentAvg9 != null);
+                                const hasAvg12 = !!t.standings?.some((s: any) => s.tournamentAvg12 != null);
+                                const showAverages = hasAvg9 || hasAvg12;
                                 return (
                                     <div key={t.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
                                         <button
@@ -2384,15 +2410,15 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                                           <div className="border-t border-slate-100 dark:border-slate-800 px-4 py-3">
                                             {t.standings && t.standings.length > 0 ? (
                                               <div className="overflow-x-auto">
-                                                <table className="w-full text-xs min-w-[420px]">
+                                                <table className={`w-full text-xs ${showAverages ? 'min-w-[420px]' : 'min-w-[280px]'}`}>
                                                   <thead>
                                                     <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-700">
                                                       <th className="p-2 text-left w-10">#</th>
                                                       <th className="p-2 text-left">Player</th>
                                                       <th className="p-2 text-center">Played</th>
                                                       <th className="p-2 text-center">Wins</th>
-                                                      <th className="p-2 text-center">9-dart</th>
-                                                      <th className="p-2 text-center">12-dart</th>
+                                                      {hasAvg9 && <th className="p-2 text-center">9-dart</th>}
+                                                      {hasAvg12 && <th className="p-2 text-center">12-dart</th>}
                                                     </tr>
                                                   </thead>
                                                   <tbody>
@@ -2423,16 +2449,20 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                                                         <td className="p-2 text-center font-semibold text-green-700 dark:text-green-400">
                                                           {s.wins ?? '—'}
                                                         </td>
-                                                        <td className="p-2 text-center font-mono text-slate-600 dark:text-slate-300">
-                                                          {s.tournamentAvg9 != null
-                                                            ? s.tournamentAvg9.toFixed(1)
-                                                            : '—'}
-                                                        </td>
-                                                        <td className="p-2 text-center font-mono text-slate-600 dark:text-slate-300">
-                                                          {s.tournamentAvg12 != null
-                                                            ? s.tournamentAvg12.toFixed(1)
-                                                            : '—'}
-                                                        </td>
+                                                        {hasAvg9 && (
+                                                          <td className="p-2 text-center font-mono text-slate-600 dark:text-slate-300">
+                                                            {s.tournamentAvg9 != null
+                                                              ? s.tournamentAvg9.toFixed(1)
+                                                              : '—'}
+                                                          </td>
+                                                        )}
+                                                        {hasAvg12 && (
+                                                          <td className="p-2 text-center font-mono text-slate-600 dark:text-slate-300">
+                                                            {s.tournamentAvg12 != null
+                                                              ? s.tournamentAvg12.toFixed(1)
+                                                              : '—'}
+                                                          </td>
+                                                        )}
                                                       </tr>
                                                     ))}
                                                   </tbody>
