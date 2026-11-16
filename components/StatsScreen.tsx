@@ -4,13 +4,13 @@ import { useGame } from '../context/GameContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList, LineChart, Line, CartesianGrid, ReferenceLine, ReferenceArea } from 'recharts';
-import { BarChart3, Trophy, Swords, History as HistoryIcon, User, Medal, ChevronDown, ChevronUp, Info, Crown } from 'lucide-react';
+import { BarChart3, Trophy, Swords, User, Medal, ChevronDown, ChevronUp, Info, Crown, Bot } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import { GameMode } from '../types';
+import { GameMode, getBotAvgBand, isBotPlayerId } from '../types';
 import { checkX01Bust } from '../utils/scoring';
 
-export type StatsTab = 'overview' | 'h2h' | 'matches' | 'tournaments';
+export type StatsTab = 'overview' | 'h2h' | 'tournaments' | 'bots';
 
 interface StatsScreenProps {
   onViewFriendStats?: (friendProfile: any) => void;
@@ -304,6 +304,79 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
   };
 
 
+  const userBotMatches = useMemo(() => {
+    if (!userProfile?.id) return [];
+    return matchHistory.filter(
+      (m) => m.isBotMatch && m.playerIds.includes(userProfile.id)
+    );
+  }, [matchHistory, userProfile?.id]);
+
+  const hasBotMatches = userBotMatches.length > 0;
+
+  const botRecords = useMemo(() => {
+    if (!userProfile?.id) return [];
+
+    type BotRecord = {
+      botId: string;
+      botName: string;
+      avgMin: number | null;
+      avgMax: number | null;
+      userWins: number;
+      botWins: number;
+      played: number;
+    };
+
+    const byBot = new Map<string, BotRecord>();
+
+    userBotMatches.forEach((m) => {
+      const botId = m.playerIds.find((id) => isBotPlayerId(id));
+      if (!botId) return;
+
+      const avgMin = m.botAvgMin ?? null;
+      const avgMax = m.botAvgMax ?? null;
+      const scoreName = m.finalScores?.find((fs) => fs.playerId === botId)?.name;
+      const bandName =
+        avgMin != null && avgMax != null
+          ? getBotAvgBand(avgMin, avgMax).name
+          : null;
+      const botName = scoreName || bandName || 'Bot';
+
+      const existing = byBot.get(botId) ?? {
+        botId,
+        botName,
+        avgMin,
+        avgMax,
+        userWins: 0,
+        botWins: 0,
+        played: 0,
+      };
+
+      existing.played += 1;
+      if (m.winnerId === userProfile.id) existing.userWins += 1;
+      else if (m.winnerId === botId) existing.botWins += 1;
+
+      // Prefer a real display name if we only had a fallback before
+      if (!existing.botName || existing.botName === 'Bot') {
+        existing.botName = botName;
+      }
+      if (existing.avgMin == null && avgMin != null) existing.avgMin = avgMin;
+      if (existing.avgMax == null && avgMax != null) existing.avgMax = avgMax;
+
+      byBot.set(botId, existing);
+    });
+
+    return [...byBot.values()].sort((a, b) => {
+      if (b.played !== a.played) return b.played - a.played;
+      return a.botName.localeCompare(b.botName);
+    });
+  }, [userBotMatches, userProfile?.id]);
+
+  useEffect(() => {
+    if (activeTab === 'bots' && !hasBotMatches) {
+      setActiveTab('overview');
+    }
+  }, [activeTab, hasBotMatches]);
+
   const renderTabs = () => (
     <div className="flex gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg mb-6">
         <button 
@@ -320,13 +393,15 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
         >
             <Swords size={22} />
         </button>
-        <button 
-            onClick={() => setActiveTab('matches')}
-            title="Matches"
-            className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'matches' ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}
-        >
-            <HistoryIcon size={22} />
-        </button>
+        {hasBotMatches && (
+          <button
+            onClick={() => setActiveTab('bots')}
+            title="Vs Bot"
+            className={`flex-1 flex items-center justify-center py-3 rounded-md transition-all ${activeTab === 'bots' ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}
+          >
+            <Bot size={22} />
+          </button>
+        )}
          <button 
             onClick={() => setActiveTab('tournaments')}
             title="Tournaments"
@@ -1963,45 +2038,6 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
       );
   };
 
-  const renderMatches = () => {
-    const userMatches = userProfile ? matchHistory.filter(m => m.playerIds.includes(userProfile.id)) : [];
-
-    return (
-      <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4">
-        {userMatches.length === 0 && (
-             <p className="text-slate-400 italic text-center py-10">You haven't played any matches yet.</p>
-        )}
-        {userMatches.map(match => (
-          <div key={match.id} className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-green-200 dark:hover:border-green-800 transition-colors shadow-sm">
-            <div className="flex justify-between items-start mb-2">
-                <div>
-                    <span className="inline-block px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 mr-2">{match.mode}</span>
-                    {match.isBotMatch && (
-                      <span className="inline-block px-2 py-1 bg-blue-100 dark:bg-blue-900/40 rounded text-xs font-bold text-blue-700 dark:text-blue-300 mb-1 mr-2">
-                        Vs Bot{match.botAvgMin != null ? ` · ${match.botAvgMin}–${match.botAvgMax}` : ''}
-                      </span>
-                    )}
-                    <span className="text-xs text-slate-400 dark:text-slate-500">{new Date(match.date).toLocaleDateString()}</span>
-                </div>
-                <div className="text-right">
-                    <p className="text-xs font-bold uppercase text-green-600">Winner</p>
-                    <p className="font-bold text-slate-800 dark:text-slate-100">{match.winnerName}</p>
-                </div>
-            </div>
-            <div className="mt-3 pt-3 border-t border-slate-50 dark:border-slate-800 flex flex-wrap gap-4">
-                {match.finalScores.map((fs, i) => (
-                    <div key={i} className="text-sm">
-                        <span className="text-slate-500 dark:text-slate-400">{getPlayerName(fs.playerId)}: </span>
-                        <span className="font-mono font-medium text-slate-900 dark:text-slate-100">{fs.score}</span>
-                    </div>
-                ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  };
-
   const renderTournaments = () => {
     const userFinishedTournaments = [...tournamentHistory]
       .filter(
@@ -2420,6 +2456,98 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     );
   };
 
+  const renderBotStats = () => {
+    const youLabel = userProfile?.username || 'You';
+
+    return (
+      <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4">
+        <div className="text-center mb-2">
+          <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Vs Bot</h2>
+          <p className="text-sm text-slate-400 dark:text-slate-500">
+            All-time record against each bot you have played
+          </p>
+        </div>
+
+        {botRecords.length === 0 ? (
+          <p className="text-slate-400 italic text-center py-10">No bot matches yet.</p>
+        ) : (
+          <ul className="space-y-3">
+            {botRecords.map((bot) => {
+              const bandLabel =
+                bot.avgMin != null && bot.avgMax != null
+                  ? `${bot.avgMin}–${bot.avgMax}`
+                  : null;
+              const userAhead = bot.userWins > bot.botWins;
+              const botAhead = bot.botWins > bot.userWins;
+
+              return (
+                <li
+                  key={bot.botId}
+                  className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">
+                          <Bot size={16} />
+                        </span>
+                        <h3 className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                          {bot.botName}
+                        </h3>
+                        {bandLabel && (
+                          <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-100 dark:border-blue-800">
+                            {bandLabel}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 ml-10">
+                        {bot.played} match{bot.played === 1 ? '' : 'es'}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-3 sm:gap-4 ml-auto">
+                      <div className="text-center min-w-[4.5rem]">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                          {youLabel}
+                        </p>
+                        <p
+                          className={`text-2xl font-bold tabular-nums ${
+                            userAhead
+                              ? 'text-green-600 dark:text-green-400'
+                              : 'text-slate-800 dark:text-slate-100'
+                          }`}
+                        >
+                          {bot.userWins}
+                        </p>
+                      </div>
+                      <span className="text-slate-300 dark:text-slate-600 font-bold text-sm pt-4">
+                        –
+                      </span>
+                      <div className="text-center min-w-[4.5rem]">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                          Bot
+                        </p>
+                        <p
+                          className={`text-2xl font-bold tabular-nums ${
+                            botAhead
+                              ? 'text-red-500 dark:text-red-400'
+                              : 'text-slate-800 dark:text-slate-100'
+                          }`}
+                        >
+                          {bot.botWins}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-4 lg:px-6 py-4 space-y-6">
        <div className="text-center">
@@ -2430,8 +2558,8 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
 
       {activeTab === 'overview' && renderOverview()}
       {activeTab === 'h2h' && renderHeadToHead()}
-      {activeTab === 'matches' && renderMatches()}
       {activeTab === 'tournaments' && renderTournaments()}
+      {activeTab === 'bots' && hasBotMatches && renderBotStats()}
 
     </div>
   );
