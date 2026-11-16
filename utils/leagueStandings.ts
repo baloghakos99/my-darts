@@ -1,0 +1,187 @@
+import { TournamentMatch } from '../types';
+
+export type LeagueStandingComparable = {
+  playerId: string;
+  wins: number;
+  matchesPlayed: number;
+  tournamentAvg12: number | null;
+};
+
+/**
+ * League / group table order:
+ * 1) more wins
+ * 2) fewer matches played
+ * 3) head-to-head wins among finished matches between the two players
+ * 4) higher tournament 12-dart average
+ */
+export const compareLeagueStandings = (
+  a: LeagueStandingComparable,
+  b: LeagueStandingComparable,
+  matches: TournamentMatch[]
+): number => {
+  if (b.wins !== a.wins) return b.wins - a.wins;
+  if (a.matchesPlayed !== b.matchesPlayed) return a.matchesPlayed - b.matchesPlayed;
+
+  const h2h = headToHeadWins(a.playerId, b.playerId, matches);
+  if (h2h.aWins !== h2h.bWins) return h2h.bWins - h2h.aWins;
+
+  const aAvg12 = a.tournamentAvg12 ?? -Infinity;
+  const bAvg12 = b.tournamentAvg12 ?? -Infinity;
+  if (aAvg12 !== bAvg12) return bAvg12 - aAvg12;
+  return 0;
+};
+
+const headToHeadWins = (
+  playerAId: string,
+  playerBId: string,
+  matches: TournamentMatch[]
+) => {
+  let aWins = 0;
+  let bWins = 0;
+  matches.forEach((m) => {
+    if (m.status !== 'finished') return;
+    const isPair =
+      (m.player1Id === playerAId && m.player2Id === playerBId) ||
+      (m.player1Id === playerBId && m.player2Id === playerAId);
+    if (!isPair) return;
+    if (m.winnerId === playerAId) aWins += 1;
+    else if (m.winnerId === playerBId) bWins += 1;
+  });
+  return { aWins, bWins };
+};
+
+const hasDirectedCycle = (ids: string[], edges: Map<string, string[]>): boolean => {
+  const WHITE = 0;
+  const GRAY = 1;
+  const BLACK = 2;
+  const color = new Map<string, number>(ids.map((id) => [id, WHITE]));
+
+  const dfs = (node: string): boolean => {
+    color.set(node, GRAY);
+    for (const next of edges.get(node) ?? []) {
+      const c = color.get(next) ?? WHITE;
+      if (c === GRAY) return true;
+      if (c === WHITE && dfs(next)) return true;
+    }
+    color.set(node, BLACK);
+    return false;
+  };
+
+  for (const id of ids) {
+    if ((color.get(id) ?? WHITE) === WHITE && dfs(id)) return true;
+  }
+  return false;
+};
+
+/**
+ * Players with the same wins + matchesPlayed form a "record group".
+ * Within such a group, a circular head-to-head (A>B>C>A) cannot be ranked
+ * consistently by pairwise H2H. We treat that as an unresolved circular tie.
+ */
+export const findCircularTieGroups = <T extends LeagueStandingComparable>(
+  players: T[],
+  matches: TournamentMatch[]
+): T[][] => {
+  const byRecord = new Map<string, T[]>();
+  players.forEach((p) => {
+    const key = `${p.wins}|${p.matchesPlayed}`;
+    const list = byRecord.get(key) ?? [];
+    list.push(p);
+    byRecord.set(key, list);
+  });
+
+  const groups: T[][] = [];
+
+  byRecord.forEach((group) => {
+    if (group.length < 3) return;
+
+    const ids = group.map((p) => p.playerId);
+    const edges = new Map<string, string[]>();
+    ids.forEach((id) => edges.set(id, []));
+
+    for (let i = 0; i < group.length; i++) {
+      for (let j = i + 1; j < group.length; j++) {
+        const a = group[i];
+        const b = group[j];
+        const h2h = headToHeadWins(a.playerId, b.playerId, matches);
+        if (h2h.aWins > h2h.bWins) {
+          edges.get(a.playerId)!.push(b.playerId);
+        } else if (h2h.bWins > h2h.aWins) {
+          edges.get(b.playerId)!.push(a.playerId);
+        }
+      }
+    }
+
+    if (hasDirectedCycle(ids, edges)) {
+      groups.push(group);
+    }
+  });
+
+  return groups;
+};
+
+export type PodiumCircularTie = {
+  /** 0-based start index in the sorted standings */
+  startIndex: number;
+  playerIds: string[];
+};
+
+/**
+ * Among sorted standings, find circular H2H groups whose occupied ranks
+ * overlap the podium (places 1–3, i.e. indices 0–2).
+ */
+export const findPodiumCircularTies = <T extends LeagueStandingComparable>(
+  sortedStandings: T[],
+  matches: TournamentMatch[]
+): PodiumCircularTie[] => {
+  const circularGroups = findCircularTieGroups(sortedStandings, matches);
+  const indexById = new Map(sortedStandings.map((s, i) => [s.playerId, i]));
+
+  return circularGroups
+    .map((group) => {
+      const indices = group
+        .map((p) => indexById.get(p.playerId))
+        .filter((i): i is number => i != null)
+        .sort((a, b) => a - b);
+      if (indices.length === 0) return null;
+      const startIndex = indices[0];
+      const endIndex = indices[indices.length - 1];
+      // Podium = ranks 1–3 (indices 0–2). Show edit only if the block overlaps that range.
+      if (endIndex < 0 || startIndex > 2) return null;
+      return {
+        startIndex,
+        playerIds: indices.map((i) => sortedStandings[i].playerId),
+      };
+    })
+    .filter((g): g is PodiumCircularTie => g != null && g.playerIds.length >= 3);
+};
+
+/**
+ * Reorder players inside a circular-tie block according to `orderedIds`.
+ * Players outside the block keep their relative positions.
+ */
+export const applyStandingOrderOverride = <T extends { playerId: string }>(
+  sortedStandings: T[],
+  orderedIds: string[]
+): T[] => {
+  if (!orderedIds.length) return sortedStandings;
+
+  const overrideSet = new Set(orderedIds);
+  const byId = new Map(sortedStandings.map((s) => [s.playerId, s]));
+
+  // Only apply if every override id exists in standings
+  if (orderedIds.some((id) => !byId.has(id))) return sortedStandings;
+
+  const indices = sortedStandings
+    .map((s, i) => (overrideSet.has(s.playerId) ? i : -1))
+    .filter((i) => i >= 0);
+
+  if (indices.length !== orderedIds.length) return sortedStandings;
+
+  const result = [...sortedStandings];
+  indices.forEach((standingsIndex, orderIdx) => {
+    const player = byId.get(orderedIds[orderIdx]);
+    if (player) result[standingsIndex] = player;
+  });
+  return result;
+};

@@ -3,9 +3,15 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useGame } from '../context/GameContext';
 import { GameMode, MatchSummary, Turn, TournamentFormat, TournamentStage } from '../types';
 import { Button } from './Button';
-import { Trophy, Play, CheckCircle2, Calendar, Trash2, Crown, ArrowLeftRight, Search } from 'lucide-react';
+import { Trophy, Play, CheckCircle2, Calendar, Trash2, Crown, ArrowLeftRight, Search, GripVertical } from 'lucide-react';
+import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import {
+  applyStandingOrderOverride,
+  compareLeagueStandings,
+  findPodiumCircularTies,
+} from '../utils/leagueStandings';
 
 const getTurnScore = (turn: Turn) =>
   turn.hits.reduce((sum, hit) => sum + hit.value * hit.multiplier, 0);
@@ -45,10 +51,24 @@ const computeX01TurnAveragesForSummary = (summary: MatchSummary, playerId: strin
 };
 
 export const TournamentScreen: React.FC = () => {
-  const { activeTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, startCupKnockoutStage, switchTournamentMatchWinner, quitTournament, matchHistory } = useGame();
+  const {
+    activeTournament,
+    startTournamentMatch,
+    finishAndSaveTournament,
+    saveStandingOrderOverride,
+    generateTiebreakerMatches,
+    startCupKnockoutStage,
+    switchTournamentMatchWinner,
+    quitTournament,
+    matchHistory,
+  } = useGame();
   const [participantProfiles, setParticipantProfiles] = useState<any[]>([]);
   const [switchModalMatch, setSwitchModalMatch] = useState<{ matchId: string; currentWinnerName: string; newWinnerId: string; newWinnerName: string } | null>(null);
   const [playerSearch, setPlayerSearch] = useState('');
+  const [editOrderOpen, setEditOrderOpen] = useState(false);
+  const [editOrderDraft, setEditOrderDraft] = useState<string[]>([]);
+  const [editOrderStartIndex, setEditOrderStartIndex] = useState(0);
+  const [savingOrder, setSavingOrder] = useState(false);
 
   useEffect(() => {
     const fetchProfiles = async () => {
@@ -134,37 +154,20 @@ export const TournamentScreen: React.FC = () => {
       tournamentAvg12,
     };
   });
-  const compareLeagueStats = (a: (typeof statsUnsorted)[number], b: (typeof statsUnsorted)[number]) => {
-    // 1) More wins first
-    if (b.wins !== a.wins) return b.wins - a.wins;
-    // 2) Fewer games played
-    if (a.matchesPlayed !== b.matchesPlayed) return a.matchesPlayed - b.matchesPlayed;
+  const compareLeagueStats = (
+    a: (typeof statsUnsorted)[number],
+    b: (typeof statsUnsorted)[number]
+  ) => compareLeagueStandings(a, b, activeTournament.matches ?? []);
 
-    // 3) Head-to-head in this league (all finished matches where they faced each other)
-    const h2hMatches = (activeTournament.matches ?? []).filter(
-      (m) =>
-        m.status === 'finished' &&
-        ((m.player1Id === a.playerId && m.player2Id === b.playerId) ||
-          (m.player1Id === b.playerId && m.player2Id === a.playerId))
-    );
-    if (h2hMatches.length > 0) {
-      let aWins = 0;
-      let bWins = 0;
-      h2hMatches.forEach((m) => {
-        if (m.winnerId === a.playerId) aWins += 1;
-        else if (m.winnerId === b.playerId) bWins += 1;
-      });
-      if (aWins !== bWins) return bWins - aWins; // more head-to-head wins ranks higher
-    }
-
-    // 4) Finally, higher 12-dart average in this tournament
-    const aAvg12 = a.tournamentAvg12 ?? -Infinity;
-    const bAvg12 = b.tournamentAvg12 ?? -Infinity;
-    if (aAvg12 !== bAvg12) return bAvg12 - aAvg12;
-    return 0;
-  };
-
-  const stats = [...statsUnsorted].sort(compareLeagueStats);
+  const statsSorted = [...statsUnsorted].sort(compareLeagueStats);
+  const podiumCircularTies =
+    format === 'league'
+      ? findPodiumCircularTies(statsSorted, activeTournament.matches ?? [])
+      : [];
+  const primaryPodiumTie = podiumCircularTies[0] ?? null;
+  const stats = activeTournament.standingOrderOverride?.length
+    ? applyStandingOrderOverride(statsSorted, activeTournament.standingOrderOverride)
+    : statsSorted;
 
   const allMatches = activeTournament.matches ?? [];
 
@@ -228,18 +231,32 @@ export const TournamentScreen: React.FC = () => {
     return bestMatchId;
   }, [upcomingMatches, finishedMatches, stats]);
 
-  // Check for a tie-breaker scenario
-  const isTieBreakerNeeded = () => {
-    if (upcomingMatches.length > 0 || stats.length < 2) return false;
-    
-    const topScore = stats[0].wins;
-    if (topScore === 0) return false; // No tie-breaker if everyone has 0 wins
+  // 1st place: 2-way tie → head-to-head in ranking; 3+ way → playoff matches or manual order
+  const topWins = stats.length > 0 ? stats[0].wins : 0;
+  const firstPlaceTiedPlayers =
+    upcomingMatches.length === 0 && topWins > 0
+      ? stats.filter((s) => s.wins === topWins)
+      : [];
+  const override = activeTournament.standingOrderOverride ?? [];
+  const firstPlaceResolvedByOverride =
+    firstPlaceTiedPlayers.length >= 3 &&
+    firstPlaceTiedPlayers.every((p) => override.includes(p.playerId));
+  const needsFirstPlaceDecision =
+    format === 'league' &&
+    firstPlaceTiedPlayers.length >= 3 &&
+    !firstPlaceResolvedByOverride;
+  const tieBreakerPlayers = needsFirstPlaceDecision ? firstPlaceTiedPlayers : [];
 
-    const playersWithTopScore = stats.filter(s => s.wins === topScore);
-    return playersWithTopScore.length > 1;
+  const openEditOrder = (playerIds: string[], startIndex: number) => {
+    const currentOrder = [...playerIds].sort(
+      (a, b) =>
+        stats.findIndex((s) => s.playerId === a) -
+        stats.findIndex((s) => s.playerId === b)
+    );
+    setEditOrderDraft(currentOrder);
+    setEditOrderStartIndex(startIndex);
+    setEditOrderOpen(true);
   };
-
-  const tieBreakerPlayers = isTieBreakerNeeded() ? stats.filter(s => s.wins === stats[0].wins) : [];
 
   // Cup-specific group/knockout views
   const groups = activeTournament.groups ?? [];
@@ -498,16 +515,33 @@ export const TournamentScreen: React.FC = () => {
             </div>
           )}
 
-          {/* League-specific tie-breaker */}
-          {format === 'league' && upcomingMatches.length === 0 && isTieBreakerNeeded() && (
+          {/* 1st place: 3+ tied — choose playoff matches or manual order */}
+          {needsFirstPlaceDecision && (
               <div className="p-8 text-center bg-yellow-50 dark:bg-yellow-900/20 rounded-xl border border-yellow-200 dark:border-yellow-800 text-yellow-800 dark:text-yellow-400">
-                  <h3 className="font-bold text-lg mb-1">Tie-Breaker!</h3>
+                  <h3 className="font-bold text-lg mb-1">1st Place Tie</h3>
                   <p className="text-sm mb-4">
-                      {tieBreakerPlayers.map(p => p.name).join(', ')} are tied. A playoff round will be generated.
+                      {tieBreakerPlayers.map(p => p.name).join(', ')} are tied for 1st. Generate playoff matches, or set the order manually.
                   </p>
-                  <Button onClick={() => generateTiebreakerMatches(tieBreakerPlayers.map(p => p.playerId))}>
-                    Generate Playoff Matches
-                  </Button>
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
+                    <Button
+                      onClick={() =>
+                        generateTiebreakerMatches(tieBreakerPlayers.map((p) => p.playerId))
+                      }
+                    >
+                      Generate Playoff Matches
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() =>
+                        openEditOrder(
+                          tieBreakerPlayers.map((p) => p.playerId),
+                          0
+                        )
+                      }
+                    >
+                      Edit Order
+                    </Button>
+                  </div>
               </div>
           )}
 
@@ -523,11 +557,28 @@ export const TournamentScreen: React.FC = () => {
           )}
 
           {/* Tournament completion banner (no upcoming matches at all) */}
-          {upcomingMatches.length === 0 && format === 'league' && !isTieBreakerNeeded() && (
+          {upcomingMatches.length === 0 && format === 'league' && !needsFirstPlaceDecision && (
               <div className="p-8 text-center bg-green-50 dark:bg-green-900/20 rounded-xl border border-green-100 dark:border-green-800 text-green-800 dark:text-green-400">
                   <h3 className="font-bold text-lg mb-1">Tournament Complete!</h3>
                   <p className="text-sm mb-4">The winner is {stats.length > 0 ? stats[0].name : 'N/A'}</p>
-                  <Button onClick={finishAndSaveTournament}>Finish & Save Tournament</Button>
+                  {primaryPodiumTie && (
+                    <p className="text-xs mb-3 text-amber-700 dark:text-amber-400">
+                      Circular head-to-head on the podium — set the order before saving.
+                    </p>
+                  )}
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
+                    {primaryPodiumTie && (
+                      <Button
+                        variant="outline"
+                        onClick={() =>
+                          openEditOrder(primaryPodiumTie.playerIds, primaryPodiumTie.startIndex)
+                        }
+                      >
+                        Edit Order
+                      </Button>
+                    )}
+                    <Button onClick={finishAndSaveTournament}>Finish & Save Tournament</Button>
+                  </div>
               </div>
           )}
           {cupComplete && cupPodium && cupPodium.length >= 2 && (
@@ -844,6 +895,103 @@ export const TournamentScreen: React.FC = () => {
                 className="flex-1 px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white transition-colors font-medium"
               >
                 Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Order Modal — 1st-place multi-tie or circular podium H2H */}
+      {editOrderOpen && editOrderDraft.length >= 2 && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-xl max-w-sm w-full p-6">
+            <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-1">
+              Edit Order
+            </h3>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
+              Drag to set the ranking for the tied players.
+            </p>
+            <DragDropContext
+              onDragEnd={(result: DropResult) => {
+                if (!result.destination) return;
+                const from = result.source.index;
+                const to = result.destination.index;
+                if (from === to) return;
+                setEditOrderDraft((prev) => {
+                  const next = [...prev];
+                  const [moved] = next.splice(from, 1);
+                  next.splice(to, 0, moved);
+                  return next;
+                });
+              }}
+            >
+              <Droppable droppableId="standing-order">
+                {(provided) => (
+                  <ul
+                    ref={provided.innerRef}
+                    {...provided.droppableProps}
+                    className="space-y-2 mb-6"
+                  >
+                    {editOrderDraft.map((playerId, idx) => {
+                      const place = editOrderStartIndex + idx + 1;
+                      return (
+                        <Draggable key={playerId} draggableId={playerId} index={idx}>
+                          {(dragProvided, snapshot) => (
+                            <li
+                              ref={dragProvided.innerRef}
+                              {...dragProvided.draggableProps}
+                              className={`flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900/60 px-3 py-2 transition-shadow ${
+                                snapshot.isDragging ? 'shadow-lg ring-2 ring-green-500/30' : ''
+                              }`}
+                            >
+                              <div
+                                {...dragProvided.dragHandleProps}
+                                className="cursor-grab active:cursor-grabbing text-slate-300 dark:text-slate-600 hover:text-slate-500 dark:hover:text-slate-400"
+                                aria-label="Drag to reorder"
+                              >
+                                <GripVertical size={18} />
+                              </div>
+                              <span className="font-mono text-xs text-slate-400 w-6">#{place}</span>
+                              <span className="flex-1 font-medium text-slate-800 dark:text-slate-100 truncate">
+                                {getPlayerName(playerId)}
+                              </span>
+                            </li>
+                          )}
+                        </Draggable>
+                      );
+                    })}
+                    {provided.placeholder}
+                  </ul>
+                )}
+              </Droppable>
+            </DragDropContext>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditOrderOpen(false);
+                  setEditOrderDraft([]);
+                }}
+                className="flex-1 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingOrder || editOrderDraft.length < 2}
+                onClick={async () => {
+                  setSavingOrder(true);
+                  try {
+                    await saveStandingOrderOverride(editOrderDraft);
+                    setEditOrderOpen(false);
+                    setEditOrderDraft([]);
+                  } finally {
+                    setSavingOrder(false);
+                  }
+                }}
+                className="flex-1 px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white transition-colors font-medium disabled:opacity-50"
+              >
+                {savingOrder ? 'Saving…' : 'Save Order'}
               </button>
             </div>
           </div>

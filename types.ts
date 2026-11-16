@@ -204,4 +204,10 @@ export interface Tournament {
     tournamentAvg9?: number | null;
     tournamentAvg12?: number | null;
   }[];
+
+  /**
+   * Manual order for a circular head-to-head tie that touches the podium.
+   * When set, Finish & Save uses this order for those players in the final standings.
+   */
+  standingOrderOverride?: string[];
 }

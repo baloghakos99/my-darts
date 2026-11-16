@@ -5,6 +5,7 @@ import { useAuth } from './AuthContext'; // Import useAuth
 import { calculateX01Remaining, checkX01Bust, processCricketHit, CRICKET_NUMBERS } from '../utils/scoring';
 import { isEligibleWinStreakMatch } from '../utils/winStreak';
 import { generateBotVisitHit } from '../utils/botPlay';
+import { applyStandingOrderOverride, compareLeagueStandings } from '../utils/leagueStandings';
 import { isBotPlayerId } from '../types';
 
 // Firebase Imports
@@ -51,6 +52,7 @@ interface GameContextType {
   ) => void;
   startTournamentMatch: (matchId: string) => void;
   finishAndSaveTournament: () => void;
+  saveStandingOrderOverride: (orderedPlayerIds: string[]) => Promise<void>;
   generateTiebreakerMatches: (playerIds: string[]) => void;
   startCupKnockoutStage: () => void;
   switchTournamentMatchWinner: (tournamentMatchId: string, newWinnerId: string) => void;
@@ -586,6 +588,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     setView('tournament');
   };
 
+  const saveStandingOrderOverride = async (orderedPlayerIds: string[]) => {
+    if (!activeTournament || orderedPlayerIds.length < 2) return;
+    try {
+      await updateDoc(doc(db, 'tournaments', activeTournament.id), {
+        standingOrderOverride: orderedPlayerIds,
+      });
+    } catch (e) {
+      console.error('Error saving standing order override:', e);
+    }
+  };
+
   const generateTiebreakerMatches = async (playerIds: string[]) => {
     if (!activeTournament || playerIds.length < 2) return;
 
@@ -891,20 +904,20 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
               tournamentAvg12,
             };
           })
-          .sort((a, b) => {
-            // 1) More wins first
-            if (b.wins !== a.wins) return b.wins - a.wins;
-            // 2) Fewer games played
-            if (a.matchesPlayed !== b.matchesPlayed) return a.matchesPlayed - b.matchesPlayed;
-            // 3) Higher 12-dart average in the tournament
-            const aAvg12 = a.tournamentAvg12 ?? -Infinity;
-            const bAvg12 = b.tournamentAvg12 ?? -Infinity;
-            if (aAvg12 !== bAvg12) return bAvg12 - aAvg12;
-            return 0;
-          });
+          .sort((a, b) =>
+            compareLeagueStandings(a, b, activeTournament.matches ?? [])
+          );
 
         // For cup tournaments, prioritize knockout bracket outcome (final + bronze) for top 4.
         let orderedStats = [...finalStats];
+        const standingOrderOverride = activeTournament.standingOrderOverride;
+        if (
+          standingOrderOverride &&
+          standingOrderOverride.length > 0 &&
+          (activeTournament.format ?? 'league') === 'league'
+        ) {
+          orderedStats = applyStandingOrderOverride(orderedStats, standingOrderOverride);
+        }
         const tournamentFormat: TournamentFormat = activeTournament.format ?? 'league';
 
         if (tournamentFormat === 'cup') {
@@ -944,14 +957,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
               .filter((s): s is NonNullable<typeof s> => !!s);
             const tailStats = orderedStats
               .filter((s) => !seen.has(s.playerId))
-              .sort((a, b) => {
-                if (b.wins !== a.wins) return b.wins - a.wins;
-                if (a.matchesPlayed !== b.matchesPlayed) return a.matchesPlayed - b.matchesPlayed;
-                const aAvg12 = a.tournamentAvg12 ?? -Infinity;
-                const bAvg12 = b.tournamentAvg12 ?? -Infinity;
-                if (aAvg12 !== bAvg12) return bAvg12 - aAvg12;
-                return 0;
-              });
+              .sort((a, b) => compareLeagueStandings(a, b, matches));
             orderedStats = [...headStats, ...tailStats];
           }
         }
@@ -1615,7 +1621,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   return (
     <GameContext.Provider value={{ 
         activeMatch, activeTournament, tournamentHistory,
-        startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, generateTiebreakerMatches, startCupKnockoutStage, switchTournamentMatchWinner, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
+        startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, saveStandingOrderOverride, generateTiebreakerMatches, startCupKnockoutStage, switchTournamentMatchWinner, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
         addHit, undoLastHit, selectWinnerOnly, nextPlayer, playBotTurn, matchHistory, endMatch, resumeMatch, 
         exportData, matchPlayerProfiles,
         setupPlayers, setSetupPlayers,
