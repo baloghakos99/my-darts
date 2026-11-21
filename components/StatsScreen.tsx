@@ -57,7 +57,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
   // Wins/Losses period selector for the weekly/monthly charts in the overview tab.
   // "month" => show weeks for one month (with month stepper)
   // "year"  => show months for a year (filtering to months that have data)
-  const [winsLossesPeriod, setWinsLossesPeriod] = useState<'month' | 'year'>('month');
+  const [winsLossesPeriod, setWinsLossesPeriod] = useState<'month' | 'year'>('year');
   const [winsLossesSelectedMonthKey, setWinsLossesSelectedMonthKey] = useState<string>('');
   const [winsLossesSelectedYear, setWinsLossesSelectedYear] = useState<number>(() => new Date().getFullYear());
 
@@ -117,12 +117,17 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
   }, [userProfile, friendProfiles]);
 
   const allUsersAlphabetical = useMemo(() => {
-    return [...allUsers].sort((a, b) => {
-      const nameA = (a.username || a.email || '').toLowerCase();
-      const nameB = (b.username || b.email || '').toLowerCase();
-      return nameA.localeCompare(nameB);
-    });
-  }, [allUsers]);
+    const currentId = userProfile?.id;
+    const others = allUsers
+      .filter((u) => u.id !== currentId)
+      .sort((a, b) => {
+        const nameA = (a.username || a.email || '').toLowerCase();
+        const nameB = (b.username || b.email || '').toLowerCase();
+        return nameA.localeCompare(nameB);
+      });
+    const me = currentId ? allUsers.find((u) => u.id === currentId) : null;
+    return me ? [me, ...others] : others;
+  }, [allUsers, userProfile?.id]);
 
   const getPlayerName = (id: string) => allUsers.find(u => u.id === id)?.username || 'Unknown';
 
@@ -2128,7 +2133,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                 type="checkbox"
                 checked={pubCounterTournamentsOnly}
                 onChange={(e) => setPubCounterTournamentsOnly(e.target.checked)}
-                className="rounded border-slate-300 text-green-600 focus:ring-green-500"
+                className="rounded border-slate-300 accent-green-600 focus:ring-green-500"
               />
               <span className="text-sm text-slate-600 dark:text-slate-300">
                 Pub counter tournaments only
