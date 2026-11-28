@@ -1594,16 +1594,16 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         }
     }
 
-    if(rematch){
-      restartGame()
+    if (rematch) {
+      rematchReversed();
+      setView('game');
     } else {
       setActiveMatch(null);
-    }
-
-    if (activeMatch.tournamentId) {
+      if (activeMatch.tournamentId) {
         setView('tournament');
-    } else {
+      } else {
         setView('setup');
+      }
     }
   };
 
