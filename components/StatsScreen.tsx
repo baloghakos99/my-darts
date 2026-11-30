@@ -55,6 +55,10 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
   const [showCricketCharts, setShowCricketCharts] = useState(true);
   const [pubCounterTournamentsOnly, setPubCounterTournamentsOnly] = useState(false);
   const [tournamentYearFilter, setTournamentYearFilter] = useState<'all' | number>(() => new Date().getFullYear());
+  const [x01TableSort, setX01TableSort] = useState<{ key: 'all' | number; dir: 'desc' | 'asc' }>({
+    key: 'all',
+    dir: 'desc',
+  });
   // Wins/Losses period selector for the weekly/monthly charts in the overview tab.
   // "month" => show weeks for one month (with month stepper)
   // "year"  => show months for a year (filtering to months that have data)
@@ -218,6 +222,34 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
       };
     });
   }, [x01UserStats, matchHistory, x01LeaderboardYears]);
+
+  const sortedX01YearlyTable = useMemo(() => {
+    const getStats = (row: (typeof x01YearlyTable)[number]) =>
+      x01TableSort.key === 'all' ? row.allTime : row.byYear[x01TableSort.key];
+    const getPct = (row: (typeof x01YearlyTable)[number]) => {
+      const s = getStats(row);
+      return s.games > 0 ? (s.wins / s.games) * 100 : null;
+    };
+    return [...x01YearlyTable].sort((a, b) => {
+      const aPct = getPct(a);
+      const bPct = getPct(b);
+      if (aPct == null && bPct == null) return a.name.localeCompare(b.name);
+      if (aPct == null) return 1;
+      if (bPct == null) return -1;
+      if (bPct !== aPct) {
+        return x01TableSort.dir === 'desc' ? bPct - aPct : aPct - bPct;
+      }
+      return a.name.localeCompare(b.name);
+    });
+  }, [x01YearlyTable, x01TableSort]);
+
+  const handleX01TableSort = (key: 'all' | number) => {
+    setX01TableSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'desc' ? 'asc' : 'desc' }
+        : { key, dir: 'desc' }
+    );
+  };
 
   const cricketUserStats = useMemo(() => {
     return allUsers.map(user => {
@@ -808,7 +840,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
         <div className="order-4 grid md:grid-cols-1 gap-6">
             <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
                 <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200 text-center">X01 Wins Leaderboard</h3>
-                {x01YearlyTable.length > 0 && (
+                {sortedX01YearlyTable.length > 0 && (
                   <div className="overflow-x-auto mb-6 -mx-6 px-6 [scrollbar-width:thin]">
                     <table className="w-max min-w-full text-xs sm:text-sm border-separate border-spacing-0">
                       <thead>
@@ -816,16 +848,51 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                           <th className="sticky left-0 z-20 bg-slate-50 dark:bg-slate-800 px-2 py-2 sm:px-3 text-left shadow-[2px_0_4px_-2px_rgba(0,0,0,0.15)]">
                             Player
                           </th>
-                          {x01LeaderboardYears.map((year) => (
-                            <th key={year} className="px-3 py-2 sm:px-4 text-center whitespace-nowrap min-w-[4.75rem]">
-                              {year}
-                            </th>
-                          ))}
-                          <th className="px-3 py-2 sm:px-4 text-center whitespace-nowrap min-w-[4.75rem]">All Time</th>
+                          {x01LeaderboardYears.map((year) => {
+                            const isActive = x01TableSort.key === year;
+                            return (
+                              <th key={year} className="px-3 py-2 sm:px-4 text-center whitespace-nowrap min-w-[4.75rem]">
+                                <button
+                                  type="button"
+                                  onClick={() => handleX01TableSort(year)}
+                                  className={`inline-flex items-center justify-center gap-0.5 transition-colors ${
+                                    isActive
+                                      ? 'text-green-700 dark:text-green-400 font-semibold'
+                                      : 'hover:text-slate-700 dark:hover:text-slate-200'
+                                  }`}
+                                >
+                                  {year}
+                                  {isActive ? (
+                                    <span className="text-[0.65rem]" aria-hidden>
+                                      {x01TableSort.dir === 'desc' ? '▼' : '▲'}
+                                    </span>
+                                  ) : null}
+                                </button>
+                              </th>
+                            );
+                          })}
+                          <th className="px-3 py-2 sm:px-4 text-center whitespace-nowrap min-w-[4.75rem]">
+                            <button
+                              type="button"
+                              onClick={() => handleX01TableSort('all')}
+                              className={`inline-flex items-center justify-center gap-0.5 transition-colors ${
+                                x01TableSort.key === 'all'
+                                  ? 'text-green-700 dark:text-green-400 font-semibold'
+                                  : 'hover:text-slate-700 dark:hover:text-slate-200'
+                              }`}
+                            >
+                              All Time
+                              {x01TableSort.key === 'all' ? (
+                                <span className="text-[0.65rem]" aria-hidden>
+                                  {x01TableSort.dir === 'desc' ? '▼' : '▲'}
+                                </span>
+                              ) : null}
+                            </button>
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
-                        {x01YearlyTable.map((row) => {
+                        {sortedX01YearlyTable.map((row) => {
                           const renderWlCell = (
                             cell: ReturnType<typeof formatX01WlCell>,
                             key?: string | number,
