@@ -235,6 +235,35 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     }).sort((a, b) => b.winPercentage - a.winPercentage);
   }, [allUsers, matchHistory]);
 
+  const friendMatchupStats = useMemo(() => {
+    if (!userProfile?.id || friendProfiles.length === 0) return [];
+    const myId = userProfile.id;
+    return friendProfiles
+      .map((friend) => {
+        const matches = matchHistory.filter(
+          (m) =>
+            !m.isBotMatch &&
+            m.mode !== GameMode.CRICKET &&
+            m.playerIds.includes(myId) &&
+            m.playerIds.includes(friend.id) &&
+            (m.winnerId === myId || m.winnerId === friend.id)
+        );
+        const games = matches.length;
+        const wins = matches.filter((m) => m.winnerId === myId).length;
+        const losses = games - wins;
+        const winPercentage = games > 0 ? (wins / games) * 100 : 0;
+        return {
+          id: friend.id,
+          name: friend.username || friend.email || 'Friend',
+          games,
+          wins,
+          losses,
+          winPercentage,
+        };
+      })
+      .filter((f) => f.games > 0)
+      .sort((a, b) => b.games - a.games || b.winPercentage - a.winPercentage);
+  }, [userProfile?.id, friendProfiles, matchHistory]);
 
   const tournamentStats = useMemo(() => {
     if (!userProfile) return [];
@@ -1322,8 +1351,46 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
           </div>
         )}
 
+        {friendMatchupStats.length > 0 && (
+          <div className="order-6 bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+            <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200 text-center">
+              Vs Friends
+            </h3>
+            <div className="space-y-2">
+              {friendMatchupStats.map((f) => (
+                <div
+                  key={f.id}
+                  className="flex items-center justify-between gap-3 rounded-lg px-3 py-3 bg-slate-50 dark:bg-slate-800/50"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handlePlayerClick(f.id)}
+                    className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100 hover:text-green-600 dark:hover:text-green-400 transition-colors text-left min-w-0"
+                  >
+                    {f.name}
+                  </button>
+                  <div className="text-right font-mono tabular-nums shrink-0 leading-tight">
+                    <div
+                      className={`text-sm sm:text-base font-semibold ${
+                        f.winPercentage >= 50
+                          ? 'text-green-600 dark:text-green-400'
+                          : 'text-red-500 dark:text-red-400'
+                      }`}
+                    >
+                      {f.winPercentage.toFixed(1)}%
+                    </div>
+                    <div className="text-[0.65rem] sm:text-[0.7rem] text-slate-500 dark:text-slate-400">
+                      {f.wins}-{f.losses} · {f.games} matches
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {leaderboard180.length > 0 && (
-          <div className="order-6 bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+          <div className="order-7 bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
             <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200 text-center">180s Leaderboard</h3>
             <div className="space-y-2">
               {leaderboard180.map((p, idx) => (
@@ -1364,7 +1431,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
           </div>
         )}
 
-        <div className="order-7 pt-4">
+        <div className="order-8 pt-4">
           <div className="flex items-center justify-between gap-3 px-1 mb-3">
             <label className="flex items-center gap-2 cursor-pointer select-none">
               <input

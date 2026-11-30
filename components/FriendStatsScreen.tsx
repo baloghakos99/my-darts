@@ -17,6 +17,8 @@ import {
   ReferenceLine,
   ReferenceArea,
 } from 'recharts';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../firebase';
 import { useGame } from '../context/GameContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -27,11 +29,13 @@ import { GameMode } from '../types';
 interface FriendStatsScreenProps {
   friendProfile: any;
   onBack: () => void;
+  onViewFriendStats?: (friendProfile: any) => void;
 }
 
 export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
   friendProfile,
   onBack,
+  onViewFriendStats,
 }) => {
   const { matchHistory, tournamentHistory } = useGame();
   const { isDarkMode } = useTheme();
@@ -44,6 +48,7 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
   const [winsLossesSelectedYear] = useState(() => new Date().getFullYear());
   const [isMobile, setIsMobile] = useState(false);
   const [addingFriend, setAddingFriend] = useState(false);
+  const [theirFriendProfiles, setTheirFriendProfiles] = useState<any[]>([]);
 
   const friendStatus = useMemo(() => {
     if (!friendId || !userProfile?.friends) return null;
@@ -77,6 +82,61 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
     // eslint-disable-next-line deprecation/deprecation
     return () => mql.removeListener(onChange);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadTheirFriends = async () => {
+      const activeFriends = (friendProfile?.friends || []).filter(
+        (f: any) => f.status === 'active' && f.userId !== friendId
+      );
+      if (!activeFriends.length) {
+        if (!cancelled) setTheirFriendProfiles([]);
+        return;
+      }
+      const profiles = await Promise.all(
+        activeFriends.map((f: any) =>
+          getDoc(doc(db, 'users', f.userId)).then((s) =>
+            s.exists() ? { id: s.id, ...s.data() } : null
+          )
+        )
+      );
+      if (!cancelled) setTheirFriendProfiles(profiles.filter(Boolean) as any[]);
+    };
+    loadTheirFriends();
+    return () => {
+      cancelled = true;
+    };
+  }, [friendProfile?.friends, friendId]);
+
+  const theirFriendMatchupStats = useMemo(() => {
+    if (!friendId || theirFriendProfiles.length === 0) return [];
+    return theirFriendProfiles
+      .map((opponent) => {
+        const matches = matchHistory.filter(
+          (m) =>
+            !m.isBotMatch &&
+            m.mode !== GameMode.CRICKET &&
+            m.playerIds.includes(friendId) &&
+            m.playerIds.includes(opponent.id) &&
+            (m.winnerId === friendId || m.winnerId === opponent.id)
+        );
+        const games = matches.length;
+        const wins = matches.filter((m) => m.winnerId === friendId).length;
+        const losses = games - wins;
+        const winPercentage = games > 0 ? (wins / games) * 100 : 0;
+        return {
+          id: opponent.id,
+          name: opponent.username || opponent.email || 'Friend',
+          profile: opponent,
+          games,
+          wins,
+          losses,
+          winPercentage,
+        };
+      })
+      .filter((f) => f.games > 0)
+      .sort((a, b) => b.games - a.games || b.winPercentage - a.winPercentage);
+  }, [friendId, theirFriendProfiles, matchHistory]);
 
   const chartColors = {
     tick: isDarkMode ? '#94a3b8' : '#64748b',
@@ -462,6 +522,61 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
           </div>
         </div>
       </div>
+
+      {theirFriendMatchupStats.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+          <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200 text-center">
+            Vs Friends
+          </h3>
+          <div className="space-y-2">
+            {theirFriendMatchupStats.map((f) => {
+              const isMe = f.id === userProfile?.id;
+              return (
+              <div
+                key={f.id}
+                className={`flex items-center justify-between gap-3 rounded-lg px-3 py-3 ${
+                  isMe
+                    ? 'bg-green-50 dark:bg-green-900/20'
+                    : 'bg-slate-50 dark:bg-slate-800/50'
+                }`}
+              >
+                <button
+                  type="button"
+                  disabled={isMe || !onViewFriendStats}
+                  onClick={() => onViewFriendStats?.(f.profile)}
+                  className={`truncate text-sm font-semibold min-w-0 text-left transition-colors ${
+                    isMe || !onViewFriendStats
+                      ? 'text-slate-800 dark:text-slate-100 cursor-default'
+                      : 'text-slate-800 dark:text-slate-100 hover:text-green-600 dark:hover:text-green-400'
+                  }`}
+                >
+                  {f.name}
+                  {isMe ? (
+                    <span className="ml-2 text-xs font-medium text-green-600 dark:text-green-400">
+                      (You)
+                    </span>
+                  ) : null}
+                </button>
+                <div className="text-right font-mono tabular-nums shrink-0 leading-tight">
+                  <div
+                    className={`text-sm sm:text-base font-semibold ${
+                      f.winPercentage >= 50
+                        ? 'text-green-600 dark:text-green-400'
+                        : 'text-red-500 dark:text-red-400'
+                    }`}
+                  >
+                    {f.winPercentage.toFixed(1)}%
+                  </div>
+                  <div className="text-[0.65rem] sm:text-[0.7rem] text-slate-500 dark:text-slate-400">
+                    {f.wins}-{f.losses} · {f.games} matches
+                  </div>
+                </div>
+              </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {barData.length > 0 && (
         <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">

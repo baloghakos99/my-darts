@@ -97,6 +97,7 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
         <FriendStatsScreen
           friendProfile={selectedFriendProfile}
           onBack={closeFriendStats}
+          onViewFriendStats={openFriendStats}
         />
       );
     }
