@@ -809,7 +809,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
             <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
                 <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200 text-center">X01 Wins Leaderboard</h3>
                 {x01YearlyTable.length > 0 && (
-                  <div className="overflow-x-auto overscroll-x-contain touch-pan-x mb-6 -mx-6 px-6 [scrollbar-width:thin]">
+                  <div className="overflow-x-auto mb-6 -mx-6 px-6 [scrollbar-width:thin]">
                     <table className="w-max min-w-full text-xs sm:text-sm border-separate border-spacing-0">
                       <thead>
                         <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
