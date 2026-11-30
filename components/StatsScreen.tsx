@@ -52,7 +52,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
   const [expandedTournamentId, setExpandedTournamentId] = useState<string | null>(null);
   const [medalTooltipVisible, setMedalTooltipVisible] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [showCricketCharts, setShowCricketCharts] = useState(true);
+  const [showCricketCharts, setShowCricketCharts] = useState(false);
   const [pubCounterTournamentsOnly, setPubCounterTournamentsOnly] = useState(false);
   const [tournamentYearFilter, setTournamentYearFilter] = useState<'all' | number>(() => new Date().getFullYear());
   const [x01TableSort, setX01TableSort] = useState<{ key: 'all' | number; dir: 'desc' | 'asc' }>({
