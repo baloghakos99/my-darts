@@ -54,6 +54,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
   const [isMobile, setIsMobile] = useState(false);
   const [showCricketCharts, setShowCricketCharts] = useState(true);
   const [pubCounterTournamentsOnly, setPubCounterTournamentsOnly] = useState(false);
+  const [tournamentYearFilter, setTournamentYearFilter] = useState<'all' | number>(() => new Date().getFullYear());
   // Wins/Losses period selector for the weekly/monthly charts in the overview tab.
   // "month" => show weeks for one month (with month stepper)
   // "year"  => show months for a year (filtering to months that have data)
@@ -176,6 +177,48 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
       .sort((a, b) => b.winPercentage - a.winPercentage);
   }, [allUsers, matchHistory]);
 
+  const X01_LEADERBOARD_START_YEAR = 2026;
+  const x01LeaderboardYears = useMemo(() => {
+    const currentYear = new Date().getFullYear();
+    const years: number[] = [];
+    for (let y = X01_LEADERBOARD_START_YEAR; y <= currentYear; y++) {
+      years.push(y);
+    }
+    return years;
+  }, []);
+
+  const formatX01WlCell = (wins: number, games: number) => {
+    if (games === 0) return null;
+    const losses = games - wins;
+    const pct = (wins / games) * 100;
+    return { record: `${wins}-${losses}`, pctLabel: `${pct.toFixed(1)}%`, pct };
+  };
+
+  const x01YearlyTable = useMemo(() => {
+    return x01UserStats.map((user) => {
+      const userMatches = matchHistory.filter(
+        (m) => !m.isBotMatch && m.mode !== GameMode.CRICKET && m.playerIds.includes(user.id)
+      );
+      const byYear: Record<number, { wins: number; games: number }> = {};
+      for (const year of x01LeaderboardYears) {
+        byYear[year] = { wins: 0, games: 0 };
+      }
+      for (const m of userMatches) {
+        if (!m.date) continue;
+        const year = new Date(m.date).getFullYear();
+        if (!byYear[year]) continue;
+        byYear[year].games++;
+        if (m.winnerId === user.id) byYear[year].wins++;
+      }
+      return {
+        id: user.id,
+        name: user.name,
+        byYear,
+        allTime: { wins: user.wins, games: user.games },
+      };
+    });
+  }, [x01UserStats, matchHistory, x01LeaderboardYears]);
+
   const cricketUserStats = useMemo(() => {
     return allUsers.map(user => {
       const userMatches = matchHistory.filter(m => !m.isBotMatch && m.mode === GameMode.CRICKET && m.playerIds.includes(user.id));
@@ -195,11 +238,15 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
 
   const tournamentStats = useMemo(() => {
     if (!userProfile) return [];
-    const relevantTournaments = tournamentHistory.filter(
-      (t) =>
-        t.status === 'finished' &&
-        (!pubCounterTournamentsOnly || !!t.winnerOnly)
-    );
+    const relevantTournaments = tournamentHistory.filter((t) => {
+      if (t.status !== 'finished') return false;
+      if (pubCounterTournamentsOnly && !t.winnerOnly) return false;
+      if (tournamentYearFilter !== 'all') {
+        const year = new Date(t.dateFinished ?? t.dateCreated).getFullYear();
+        if (year !== tournamentYearFilter) return false;
+      }
+      return true;
+    });
     const stats = allUsers.map(user => {
       let first = 0;
       let second = 0;
@@ -253,7 +300,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
       }
       return a.name.localeCompare(b.name);
     });
-  }, [allUsers, tournamentHistory, pubCounterTournamentsOnly]);
+  }, [allUsers, tournamentHistory, pubCounterTournamentsOnly, tournamentYearFilter]);
 
 
   const RADIAN = Math.PI / 180;
@@ -732,106 +779,78 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
         <div className="order-4 grid md:grid-cols-1 gap-6">
             <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
                 <h3 className="text-lg font-semibold mb-6 text-slate-700 dark:text-slate-200 text-center">X01 Wins Leaderboard</h3>
-                <div
-                  className="w-full"
-                  style={{ height: Math.max(240, x01UserStats.length * 32) }}
-                >
-                    {x01UserStats.length > 0 ? (
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={x01UserStats} layout="vertical" margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
-                            <XAxis type="number" domain={[0, getWinPctDomainMax(x01UserStats)]} tickFormatter={(tick) => `${tick}%`} axisLine={false} tickLine={false} tick={{fontSize: 12, fill: chartColors.tick}} />
-                                <YAxis
-                                  type="category"
-                                  dataKey="name"
-                                  axisLine={false}
-                                  tickLine={false}
-                                  tick={{ fontSize: 12, fill: chartColors.tick }}
-                                  width={80}
-                                  interval={0}
-                                />
-                                <Tooltip
-                                    cursor={{fill: chartColors.cursor}}
-                                    content={({ active, payload }) => {
-                                        if (!active || !payload?.length) return null;
-                                        const d = payload[0].payload;
-                                        return (
-                                            <div style={{ backgroundColor: chartColors.tooltipBg, borderColor: chartColors.tooltipBorder, color: 'white' }} className="border rounded-lg shadow-md px-3 py-2 text-sm color-white">
-                                                <p className="font-bold mb-1">{d.name}</p>
-                                                <p className="text-green-500">Wins: <span className="font-bold">{d.wins}</span></p>
-                                                <p className="text-red-400">Losses: <span className="font-bold">{d.games - d.wins}</span></p>
-                                                <p style={{ color: chartColors.tooltipMuted }}>Win rate: <span className="font-bold">{d.winPercentage.toFixed(1)}%</span></p>
-                                            </div>
-                                        );
-                                    }}
-                                />
-                                <Bar dataKey="winPercentage" name="Win %" fill="transparent" radius={[0, 4, 4, 0]} strokeWidth={2}>
-                                  {x01UserStats.map((entry, index) => (
-                                      <Cell
-                                          key={`cell-${index}`}
-                                          fill="transparent"
-                                          stroke={entry.games === 0 ? chartColors.barDisabled : entry.winPercentage >= 50 ? '#16a34a' : '#ef4444'}
-                                          strokeWidth={2}
-                                      />
-                                  ))}
-                                  <LabelList
-                                    dataKey="winPercentage"
-                                    position="insideRight"
-                                    formatter={(value) =>
-                                      typeof value === 'number' ? `${value.toFixed(1)}%` : ''
-                                    }
-                                    content={(props: any) => {
-                                      const { x, y, width, value, index, height } = props;
-                                      const entry = x01UserStats[index];
-                                      const color = entry.games === 0
-                                        ? chartColors.barDisabled
-                                        : entry.winPercentage >= 50
-                                          ? '#16a34a'
-                                          : '#ef4444';
-                                      if (typeof value !== 'number') return null;
-                                      // For 0% bars, draw the label just to the right of the Y axis
-                                      if (value <= 0) {
-                                        const zeroX = (x ?? 0) + 4;
-                                        const zeroY = (y ?? 0) + (height ?? 0) / 2;
-                                        return (
-                                          <text
-                                            x={zeroX}
-                                            y={zeroY}
-                                            fill={chartColors.barDisabled}
-                                            textAnchor="start"
-                                            dominantBaseline="middle"
-                                            fontSize={11}
-                                            fontWeight={600}
-                                          >
-                                            0.0%
-                                          </text>
-                                        );
-                                      }
-                                      const labelX = (x ?? 0) + (width ?? 0) - 4;
-                                      const labelY = (y ?? 0) + (height ?? 0) / 2;
-                                      return (
-                                        <text
-                                          x={labelX}
-                                          y={labelY}
-                                          fill={color}
-                                          textAnchor="end"
-                                          dominantBaseline="middle"
-                                          fontSize={11}
-                                          fontWeight={600}
-                                        >
-                                          {value.toFixed(1)}%
-                                        </text>
-                                      );
-                                    }}
-                                  />
-                                </Bar>
-                            </BarChart>
-                        </ResponsiveContainer>
-                    ) : (
-                        <div className="flex h-full items-center justify-center text-slate-400 dark:text-slate-500">
-                          No X01 players to display
-                        </div>
-                    )}
-                </div>
+                {x01YearlyTable.length > 0 && (
+                  <div className="overflow-x-auto overscroll-x-contain touch-pan-x mb-6 -mx-6 px-6 [scrollbar-width:thin]">
+                    <table className="w-max min-w-full text-xs sm:text-sm border-separate border-spacing-0">
+                      <thead>
+                        <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                          <th className="sticky left-0 z-20 bg-slate-50 dark:bg-slate-800 px-2 py-2 sm:px-3 text-left shadow-[2px_0_4px_-2px_rgba(0,0,0,0.15)]">
+                            Player
+                          </th>
+                          {x01LeaderboardYears.map((year) => (
+                            <th key={year} className="px-3 py-2 sm:px-4 text-center whitespace-nowrap min-w-[4.75rem]">
+                              {year}
+                            </th>
+                          ))}
+                          <th className="px-3 py-2 sm:px-4 text-center whitespace-nowrap min-w-[4.75rem]">All Time</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {x01YearlyTable.map((row) => {
+                          const renderWlCell = (
+                            cell: ReturnType<typeof formatX01WlCell>,
+                            key?: string | number,
+                            emphasize = false
+                          ) => (
+                            <td
+                              key={key}
+                              className={`px-3 py-3 sm:px-4 sm:py-3.5 text-center font-mono tabular-nums whitespace-nowrap min-w-[4.75rem] ${
+                                !cell
+                                  ? 'text-slate-300 dark:text-slate-600'
+                                  : cell.pct >= 50
+                                    ? 'text-green-600 dark:text-green-400'
+                                    : 'text-red-500 dark:text-red-400'
+                              }`}
+                            >
+                              {cell ? (
+                                <div className="leading-tight">
+                                  <div className={`text-sm sm:text-base ${emphasize ? 'font-bold' : 'font-semibold'}`}>
+                                    {cell.pctLabel}
+                                  </div>
+                                  <div className="text-[0.65rem] sm:text-[0.7rem] text-slate-500 dark:text-slate-400 font-normal">
+                                    {cell.record}
+                                  </div>
+                                </div>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                          );
+                          return (
+                          <tr
+                            key={row.id}
+                            className={`border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 ${row.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : ''}`}
+                          >
+                            <td className={`sticky left-0 z-10 px-2 py-3 sm:px-3 sm:py-3.5 font-medium text-slate-800 dark:text-slate-200 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.15)] ${row.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : 'bg-white dark:bg-slate-900'}`}>
+                              <button
+                                type="button"
+                                onClick={() => handlePlayerClick(row.id)}
+                                className="truncate block max-w-[5.5rem] sm:max-w-[9rem] hover:text-green-600 dark:hover:text-green-400 transition-colors text-left"
+                              >
+                                {row.name}
+                              </button>
+                            </td>
+                            {x01LeaderboardYears.map((year) =>
+                              renderWlCell(formatX01WlCell(row.byYear[year].wins, row.byYear[year].games), year)
+                            )}
+                            {renderWlCell(formatX01WlCell(row.allTime.wins, row.allTime.games), 'all-time', true)}
+                          </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
             </div>
             {false && (
               <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
@@ -2051,13 +2070,16 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
 
   const renderTournaments = () => {
     const userFinishedTournaments = [...tournamentHistory]
-      .filter(
-        (t) =>
-          t.status === 'finished' &&
-          userProfile &&
-          t.playerIds.includes(userProfile.id) &&
-          (!pubCounterTournamentsOnly || !!t.winnerOnly)
-      )
+      .filter((t) => {
+        if (t.status !== 'finished' || !userProfile) return false;
+        if (!t.playerIds.includes(userProfile.id)) return false;
+        if (pubCounterTournamentsOnly && !t.winnerOnly) return false;
+        if (tournamentYearFilter !== 'all') {
+          const year = new Date(t.dateFinished ?? t.dateCreated).getFullYear();
+          if (year !== tournamentYearFilter) return false;
+        }
+        return true;
+      })
       .sort(
         (a, b) =>
           new Date(a.dateFinished ?? a.dateCreated).getTime() -
@@ -2128,25 +2150,56 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
 
     return (
         <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4">
-            <label className="flex items-center gap-2 cursor-pointer select-none w-fit">
-              <input
-                type="checkbox"
-                checked={pubCounterTournamentsOnly}
-                onChange={(e) => setPubCounterTournamentsOnly(e.target.checked)}
-                className="rounded border-slate-300 accent-green-600 focus:ring-green-500"
-              />
-              <span className="text-sm text-slate-600 dark:text-slate-300">
-                Pub counter tournaments only
-              </span>
-            </label>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <label className="flex items-center gap-2 cursor-pointer select-none w-fit">
+                <input
+                  type="checkbox"
+                  checked={pubCounterTournamentsOnly}
+                  onChange={(e) => setPubCounterTournamentsOnly(e.target.checked)}
+                  className="rounded border-slate-300 accent-green-600 focus:ring-green-500"
+                />
+                <span className="text-sm text-slate-600 dark:text-slate-300">
+                  Pub counter tournaments only
+                </span>
+              </label>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto overscroll-x-contain touch-pan-x pb-0.5 -mx-1 px-1">
+                {x01LeaderboardYears.map((year) => (
+                  <button
+                    key={year}
+                    type="button"
+                    onClick={() => setTournamentYearFilter(year)}
+                    className={`shrink-0 px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+                      tournamentYearFilter === year
+                        ? 'bg-white dark:bg-slate-800 text-green-700 dark:text-green-300 border border-slate-200 dark:border-slate-700'
+                        : 'text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {year}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setTournamentYearFilter('all')}
+                  className={`shrink-0 px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+                    tournamentYearFilter === 'all'
+                      ? 'bg-white dark:bg-slate-800 text-green-700 dark:text-green-300 border border-slate-200 dark:border-slate-700'
+                      : 'text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-200'
+                  }`}
+                >
+                  All Time
+                </button>
+              </div>
+            </div>
 
             {tournamentStats.length === 0 || !tournamentStats.some(s => s.tournamentsPlayed > 0) ? (
                 <div className="text-center py-12 text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800 rounded-xl border border-dashed border-slate-300 dark:border-slate-600">
                     <Trophy className="mx-auto mb-2 opacity-20" size={48} />
                     <p>
                       {pubCounterTournamentsOnly
-                        ? 'No pub counter tournament history found.'
-                        : 'No tournament history found.'}
+                        ? 'No pub counter tournament history found'
+                        : 'No tournament history found'}
+                      {tournamentYearFilter !== 'all' ? ` for ${tournamentYearFilter}.` : '.'}
                     </p>
                 </div>
             ) : (
