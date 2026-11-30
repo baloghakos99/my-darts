@@ -5,7 +5,7 @@
     <!-- PWA Theme Color -->
     <meta name="theme-color" content="#ffffff">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
     <title>DartCounter Pro</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>tailwind.config = { darkMode: 'class' }</script>
@@ -31,6 +31,17 @@
       .dark ::-webkit-scrollbar-thumb {
         background: #475569;
       }
+      html {
+        touch-action: pan-x pan-y;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+      /* iOS ignores user-scalable and zooms the page when a focused field is under 16px. */
+      @supports (-webkit-touch-callout: none) {
+        input, select, textarea {
+          font-size: 16px !important;
+        }
+      }
     </style>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Roboto+Slab:wght@500;700&display=swap" rel="stylesheet">
   <script type="importmap">
@@ -51,5 +62,16 @@
   <body>
     <div id="root"></div>
   <script type="module" src="/index.tsx"></script>
+  <script>
+    // Safari ignores the viewport zoom lock. Block pinch only; one-finger scroll stays intact.
+    const blockPinch = (event) => {
+      if (event.touches && event.touches.length > 1) event.preventDefault();
+    };
+    document.addEventListener('touchstart', blockPinch, { passive: false });
+    document.addEventListener('touchmove', blockPinch, { passive: false });
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach((type) => {
+      document.addEventListener(type, (event) => event.preventDefault(), { passive: false });
+    });
+  </script>
 </body>
 </html>
