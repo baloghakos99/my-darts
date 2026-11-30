@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useGame } from '../context/GameContext';
 import { GameMode, MatchSummary, Turn, TournamentFormat, TournamentStage } from '../types';
 import { Button } from './Button';
-import { Trophy, Play, CheckCircle2, Calendar, Trash2, Crown, ArrowLeftRight, Search, GripVertical } from 'lucide-react';
+import { Trophy, Play, CheckCircle2, Calendar, Trash2, Crown, ArrowLeftRight, GripVertical } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -64,7 +64,7 @@ export const TournamentScreen: React.FC = () => {
   } = useGame();
   const [participantProfiles, setParticipantProfiles] = useState<any[]>([]);
   const [switchModalMatch, setSwitchModalMatch] = useState<{ matchId: string; currentWinnerName: string; newWinnerId: string; newWinnerName: string } | null>(null);
-  const [playerSearch, setPlayerSearch] = useState('');
+  const [selectedStandingsPlayerId, setSelectedStandingsPlayerId] = useState<string | null>(null);
   const [editOrderOpen, setEditOrderOpen] = useState(false);
   const [editOrderDraft, setEditOrderDraft] = useState<string[]>([]);
   const [editOrderStartIndex, setEditOrderStartIndex] = useState(0);
@@ -86,6 +86,10 @@ export const TournamentScreen: React.FC = () => {
     };
     fetchProfiles();
   }, [activeTournament]);
+
+  useEffect(() => {
+    setSelectedStandingsPlayerId(null);
+  }, [activeTournament?.id]);
 
   // Null-safe values so hooks below can run even while the tournament is still loading.
   // (Returning early before these hooks caused a blank screen after create → refresh worked
@@ -178,14 +182,20 @@ export const TournamentScreen: React.FC = () => {
   const upcomingMatches = allMatches.filter(m => m.status !== 'finished');
   const finishedMatches = allMatches.filter(m => m.status === 'finished');
 
-  const searchQuery = playerSearch.trim().toLowerCase();
-  const isSearchActive = searchQuery.length >= 3;
+  const selectedStandingsPlayerName = selectedStandingsPlayerId
+    ? getPlayerName(selectedStandingsPlayerId)
+    : null;
+
+  const toggleStandingsPlayer = (playerId: string) => {
+    setSelectedStandingsPlayerId((prev) => (prev === playerId ? null : playerId));
+  };
 
   const matchIncludesPlayer = (match: { player1Id: string; player2Id: string }) => {
-    if (!isSearchActive) return true;
-    const p1 = getPlayerName(match.player1Id).toLowerCase();
-    const p2 = getPlayerName(match.player2Id).toLowerCase();
-    return p1.includes(searchQuery) || p2.includes(searchQuery);
+    if (!selectedStandingsPlayerId) return true;
+    return (
+      match.player1Id === selectedStandingsPlayerId ||
+      match.player2Id === selectedStandingsPlayerId
+    );
   };
 
   const filteredUpcomingMatches = upcomingMatches.filter(matchIncludesPlayer);
@@ -384,8 +394,16 @@ export const TournamentScreen: React.FC = () => {
                     </tr>
                 </thead>
                 <tbody>
-                    {stats.map((stat, idx) => (
-                        <tr key={stat.playerId} className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                    {stats.map((stat, idx) => {
+                        const isSelected = selectedStandingsPlayerId === stat.playerId;
+                        return (
+                        <tr
+                          key={stat.playerId}
+                          onClick={() => toggleStandingsPlayer(stat.playerId)}
+                          className={`border-b border-slate-50 dark:border-slate-800 last:border-0 cursor-pointer ${
+                            isSelected ? 'bg-green-50 dark:bg-green-900/20' : ''
+                          }`}
+                        >
                             <td className="px-1.5 py-2 sm:p-3 font-mono tabular-nums text-slate-400 dark:text-slate-500 w-8 sm:w-auto">#{idx + 1}</td>
                             <td className="px-1.5 py-2 sm:p-3 font-medium text-slate-900 dark:text-slate-100 w-[72px] sm:w-auto">
                               <div className="flex items-center gap-1 min-w-0">
@@ -407,7 +425,8 @@ export const TournamentScreen: React.FC = () => {
                               </>
                             )}
                         </tr>
-                    ))}
+                        );
+                    })}
                 </tbody>
             </table>
           </div>
@@ -472,8 +491,16 @@ export const TournamentScreen: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody>
-                      {groupStats.map((s, idx) => (
-                        <tr key={s.playerId} className="border-b border-slate-50 dark:border-slate-800 last:border-0">
+                      {groupStats.map((s, idx) => {
+                        const isSelected = selectedStandingsPlayerId === s.playerId;
+                        return (
+                        <tr
+                          key={s.playerId}
+                          onClick={() => toggleStandingsPlayer(s.playerId)}
+                          className={`border-b border-slate-50 dark:border-slate-800 last:border-0 cursor-pointer ${
+                            isSelected ? 'bg-green-50 dark:bg-green-900/20' : ''
+                          }`}
+                        >
                           <td className="p-2 text-center font-mono text-slate-400 dark:text-slate-500">
                             #{idx + 1}
                           </td>
@@ -495,7 +522,8 @@ export const TournamentScreen: React.FC = () => {
                                 </>
                               )}
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -507,25 +535,25 @@ export const TournamentScreen: React.FC = () => {
 
       {/* Upcoming Games */}
       <div className="space-y-2">
-          <h3 className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2 text-sm uppercase">
-              <Calendar size={16} /> Upcoming Matches
-          </h3>
-
-          {(upcomingMatches.length > 0 || finishedMatches.length > 0) && (
-            <div className="relative">
-              <Search
-                size={16}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none"
-              />
-              <input
-                type="text"
-                value={playerSearch}
-                onChange={(e) => setPlayerSearch(e.target.value)}
-                placeholder="Search player (min. 3 characters)"
-                className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-green-500/40 focus:border-green-500"
-              />
-            </div>
-          )}
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2 text-sm uppercase">
+                <Calendar size={16} /> Upcoming Matches
+                {selectedStandingsPlayerName ? (
+                  <span className="normal-case font-semibold text-green-700 dark:text-green-400">
+                    — {selectedStandingsPlayerName}
+                  </span>
+                ) : null}
+            </h3>
+            {selectedStandingsPlayerId && (
+              <button
+                type="button"
+                onClick={() => setSelectedStandingsPlayerId(null)}
+                className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-green-600 dark:hover:text-green-400 transition-colors"
+              >
+                Show all
+              </button>
+            )}
+          </div>
 
           {/* 1st place: 3+ tied — choose playoff matches or manual order */}
           {needsFirstPlaceDecision && (
@@ -670,7 +698,12 @@ export const TournamentScreen: React.FC = () => {
                     {(cupFinalStandings ?? []).map((stat, idx) => (
                       <tr
                         key={stat.playerId}
-                        className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                        onClick={() => toggleStandingsPlayer(stat.playerId)}
+                        className={`border-b border-slate-50 dark:border-slate-800 last:border-0 cursor-pointer ${
+                          selectedStandingsPlayerId === stat.playerId
+                            ? 'bg-green-50 dark:bg-green-900/20'
+                            : ''
+                        }`}
                       >
                         <td className="p-3 font-mono text-slate-400 dark:text-slate-500 w-12">
                           #{idx + 1}
@@ -712,7 +745,7 @@ export const TournamentScreen: React.FC = () => {
                 <div className="flex gap-6 min-w-[320px]">
                   {knockoutRounds.map(({ round, matches }) => {
                     const visibleMatches = matches.filter(matchIncludesPlayer);
-                    if (isSearchActive && visibleMatches.length === 0) return null;
+                    if (selectedStandingsPlayerId && visibleMatches.length === 0) return null;
                     return (
                     <div key={round} className="flex-1 space-y-3">
                       <div className="text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">
@@ -829,9 +862,11 @@ export const TournamentScreen: React.FC = () => {
                       </div>
                   );
               })}
-              {isSearchActive && filteredUpcomingMatches.length === 0 && upcomingMatches.length > 0 && (
+              {selectedStandingsPlayerId &&
+                filteredUpcomingMatches.length === 0 &&
+                upcomingMatches.length > 0 && (
                 <p className="col-span-full text-sm text-slate-400 dark:text-slate-500 text-center py-4">
-                  No upcoming matches for “{playerSearch.trim()}”
+                  No upcoming matches for “{selectedStandingsPlayerName}”
                 </p>
               )}
             </div>
@@ -841,7 +876,14 @@ export const TournamentScreen: React.FC = () => {
       {/* Finished Games */}
       {filteredFinishedMatches.length > 0 && (
         <div className="space-y-2 pt-4">
-             <h3 className="font-bold text-slate-400 dark:text-slate-500 text-xs uppercase">Completed</h3>
+             <h3 className="font-bold text-slate-400 dark:text-slate-500 text-xs uppercase">
+               Completed
+               {selectedStandingsPlayerName ? (
+                 <span className="normal-case font-semibold text-green-700 dark:text-green-400 ml-1">
+                   — {selectedStandingsPlayerName}
+                 </span>
+               ) : null}
+             </h3>
              <div className="opacity-70">
                 {filteredFinishedMatches.map(match => {
                     const p1Name = getPlayerName(match.player1Id);

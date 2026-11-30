@@ -858,7 +858,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                           return (
                           <tr
                             key={row.id}
-                            className={`border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 ${row.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : ''}`}
+                            className={`border-b border-slate-50 dark:border-slate-800 last:border-0 ${row.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : ''}`}
                           >
                             <td className={`sticky left-0 z-10 px-2 py-3 sm:px-3 sm:py-3.5 font-medium text-slate-800 dark:text-slate-200 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.15)] ${row.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : 'bg-white dark:bg-slate-900'}`}>
                               <button
@@ -2313,7 +2313,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                                 {tournamentStats.map((stat) => (
                                     <tr
                                         key={stat.id}
-                                        className={`border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : ''}`}
+                                        className={`border-b border-slate-50 dark:border-slate-800 last:border-0 ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : ''}`}
                                         >
                                         <td className={`sticky left-0 px-1.5 py-2 sm:p-3 font-medium text-slate-800 dark:text-slate-200 w-[88px] sm:w-auto ${stat.id === userProfile?.id ? 'bg-green-50 dark:bg-green-900/20' : 'bg-white dark:bg-slate-900'}`}>
                                           <button
