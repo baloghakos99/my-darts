@@ -583,7 +583,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       console.error("Error creating tournament:", e);
     }
 
-    setActiveTournamentId(newTournament.id); // NEW: Set the ID to trigger listener
+    // Set tournament data immediately so TournamentScreen can render before the
+    // Firestore snapshot listener catches up (avoids blank screen / hooks crash).
+    setActiveTournament(newTournament);
+    setActiveTournamentId(newTournament.id);
     setActiveMatch(null);
     setView('tournament');
   };

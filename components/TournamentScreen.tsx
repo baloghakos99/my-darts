@@ -87,35 +87,41 @@ export const TournamentScreen: React.FC = () => {
     fetchProfiles();
   }, [activeTournament]);
 
-  if (!activeTournament) return null;
-
-  const format: TournamentFormat = activeTournament.format ?? 'league';
-  const hideAverages = !!activeTournament.winnerOnly;
+  // Null-safe values so hooks below can run even while the tournament is still loading.
+  // (Returning early before these hooks caused a blank screen after create → refresh worked
+  // because activeTournament was already set before TournamentScreen first mounted.)
+  const format: TournamentFormat = activeTournament?.format ?? 'league';
+  const hideAverages = !!activeTournament?.winnerOnly;
   const tournamentStage: TournamentStage =
-    activeTournament.stage ?? (format === 'cup' ? 'groups' : 'league');
+    activeTournament?.stage ?? (format === 'cup' ? 'groups' : 'league');
+  const allMatches = activeTournament?.matches ?? [];
+  const playerIds = activeTournament?.playerIds ?? [];
+  const standingOrderOverride = activeTournament?.standingOrderOverride;
 
   const getPlayerName = (id: string) => {
     return (
       participantProfiles.find(p => p.id === id)?.username ||
-      activeTournament.participants?.find(p => p.id === id)?.name ||
+      activeTournament?.participants?.find(p => p.id === id)?.name ||
       'Unknown'
     );
   };
 
   const tournamentMatchSummaries = useMemo(
     () =>
-      matchHistory.filter(
-        (m) =>
-          m.tournamentId === activeTournament.id &&
-          m.mode !== GameMode.CRICKET
-      ),
-    [matchHistory, activeTournament.id]
+      !activeTournament
+        ? []
+        : matchHistory.filter(
+            (m) =>
+              m.tournamentId === activeTournament.id &&
+              m.mode !== GameMode.CRICKET
+          ),
+    [matchHistory, activeTournament]
   );
 
   // Calculate Standings + per-tournament X01 averages
-  const statsUnsorted = activeTournament.playerIds.map(pid => {
-    const wins = activeTournament.matches.filter(m => m.winnerId === pid).length;
-    const matchesPlayed = activeTournament.matches.filter(
+  const statsUnsorted = playerIds.map(pid => {
+    const wins = allMatches.filter(m => m.winnerId === pid).length;
+    const matchesPlayed = allMatches.filter(
       m =>
         (m.player1Id === pid || m.player2Id === pid) &&
         m.status === 'finished'
@@ -157,19 +163,17 @@ export const TournamentScreen: React.FC = () => {
   const compareLeagueStats = (
     a: (typeof statsUnsorted)[number],
     b: (typeof statsUnsorted)[number]
-  ) => compareLeagueStandings(a, b, activeTournament.matches ?? []);
+  ) => compareLeagueStandings(a, b, allMatches);
 
   const statsSorted = [...statsUnsorted].sort(compareLeagueStats);
   const podiumCircularTies =
     format === 'league'
-      ? findPodiumCircularTies(statsSorted, activeTournament.matches ?? [])
+      ? findPodiumCircularTies(statsSorted, allMatches)
       : [];
   const primaryPodiumTie = podiumCircularTies[0] ?? null;
-  const stats = activeTournament.standingOrderOverride?.length
-    ? applyStandingOrderOverride(statsSorted, activeTournament.standingOrderOverride)
+  const stats = standingOrderOverride?.length
+    ? applyStandingOrderOverride(statsSorted, standingOrderOverride)
     : statsSorted;
-
-  const allMatches = activeTournament.matches ?? [];
 
   const upcomingMatches = allMatches.filter(m => m.status !== 'finished');
   const finishedMatches = allMatches.filter(m => m.status === 'finished');
@@ -237,7 +241,7 @@ export const TournamentScreen: React.FC = () => {
     upcomingMatches.length === 0 && topWins > 0
       ? stats.filter((s) => s.wins === topWins)
       : [];
-  const override = activeTournament.standingOrderOverride ?? [];
+  const override = standingOrderOverride ?? [];
   const firstPlaceResolvedByOverride =
     firstPlaceTiedPlayers.length >= 3 &&
     firstPlaceTiedPlayers.every((p) => override.includes(p.playerId));
@@ -247,8 +251,8 @@ export const TournamentScreen: React.FC = () => {
     !firstPlaceResolvedByOverride;
   const tieBreakerPlayers = needsFirstPlaceDecision ? firstPlaceTiedPlayers : [];
 
-  const openEditOrder = (playerIds: string[], startIndex: number) => {
-    const currentOrder = [...playerIds].sort(
+  const openEditOrder = (playerIdsForOrder: string[], startIndex: number) => {
+    const currentOrder = [...playerIdsForOrder].sort(
       (a, b) =>
         stats.findIndex((s) => s.playerId === a) -
         stats.findIndex((s) => s.playerId === b)
@@ -259,7 +263,7 @@ export const TournamentScreen: React.FC = () => {
   };
 
   // Cup-specific group/knockout views
-  const groups = activeTournament.groups ?? [];
+  const groups = activeTournament?.groups ?? [];
   const groupMatches = allMatches.filter((m) => (m.stage ?? 'group') === 'group');
   const knockoutAndFinalMatches = allMatches.filter(
     (m) => m.stage === 'knockout' || m.stage === 'final' || m.stage === 'bronze'
@@ -331,6 +335,14 @@ export const TournamentScreen: React.FC = () => {
     const head = top4Ids.map((id) => statById.get(id)).filter((s): s is NonNullable<typeof s> => !!s);
     return [...head, ...rest];
   }, [cupComplete, format, allMatches, statsUnsorted]);
+
+  if (!activeTournament) {
+    return (
+      <div className="max-w-4xl mx-auto p-10 text-center text-slate-500 dark:text-slate-400">
+        Loading tournament…
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto p-4 space-y-6 pb-20">
