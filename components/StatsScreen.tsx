@@ -9,6 +9,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { GameMode, getBotAvgBand, isBotPlayerId } from '../types';
 import { checkX01Bust } from '../utils/scoring';
+import { getStandingPlace } from '../utils/leagueStandings';
 
 export type StatsTab = 'overview' | 'h2h' | 'tournaments' | 'bots';
 
@@ -318,10 +319,10 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
 
       tournamentsPlayed.forEach(t => {
         if (t.standings && t.standings.length > 0) {
-          const rankIndex = t.standings.findIndex(s => s.playerId === user.id);
-          if (rankIndex === 0) first++;
-          else if (rankIndex === 1) second++;
-          else if (rankIndex === 2) third++;
+          const place = getStandingPlace(t.standings, user.id);
+          if (place === 1) first++;
+          else if (place === 2) second++;
+          else if (place === 3) third++;
         }
       });
 
@@ -1884,16 +1885,16 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
 
                         const labelCounts = new Map<string, number>();
                         const placementSeries = sharedTournaments.map((t) => {
-                          const p1Index = t.standings!.findIndex((s: any) => s.playerId === h2hPlayer1);
-                          const p2Index = t.standings!.findIndex((s: any) => s.playerId === h2hPlayer2);
+                          const p1Place = getStandingPlace(t.standings, h2hPlayer1) ?? 0;
+                          const p2Place = getStandingPlace(t.standings, h2hPlayer2) ?? 0;
                           const rawLabel = new Date(t.dateFinished ?? t.dateCreated).toLocaleDateString();
                           const count = (labelCounts.get(rawLabel) ?? 0) + 1;
                           labelCounts.set(rawLabel, count);
                           const label = count === 1 ? rawLabel : `${rawLabel} (${count})`;
                           return {
                             label,
-                            p1Placement: p1Index + 1,
-                            p2Placement: p2Index + 1,
+                            p1Placement: p1Place,
+                            p2Placement: p2Place,
                           };
                         });
 
@@ -1907,10 +1908,10 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                           let second = 0;
                           let third = 0;
                           sharedTournaments.forEach((t) => {
-                            const rankIndex = t.standings!.findIndex((s: any) => s.playerId === playerId);
-                            if (rankIndex === 0) first++;
-                            else if (rankIndex === 1) second++;
-                            else if (rankIndex === 2) third++;
+                            const place = getStandingPlace(t.standings, playerId);
+                            if (place === 1) first++;
+                            else if (place === 2) second++;
+                            else if (place === 3) third++;
                           });
                           const played = sharedTournaments.length;
                           const medalPoints = first * 3 + second * 2 + third * 1;
@@ -2225,17 +2226,16 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     // Series for current user's tournament placement progression
     const placementSeriesRaw = userFinishedTournaments
       .map((t, index) => {
-        const placementIndex = t.standings
-          ? t.standings.findIndex((s: any) => s.playerId === userProfile?.id)
-          : -1;
-        if (placementIndex < 0) return null;
+        if (!userProfile?.id) return null;
+        const place = getStandingPlace(t.standings, userProfile.id);
+        if (place == null) return null;
         const label = new Date(
           t.dateFinished ?? t.dateCreated
         ).toLocaleDateString();
         return {
           seq: index + 1,
           label,
-          placement: placementIndex + 1,
+          placement: place,
         };
       })
       .filter(Boolean) as { seq: number; label: string; placement: number }[];
@@ -2562,9 +2562,28 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                             {recentTournaments.map(t => {
                                 const isExpanded = expandedTournamentId === t.id;
                                 const date = new Date(t.dateFinished ?? t.dateCreated).toLocaleDateString();
-                                const userPlacementIndex = t.standings ? t.standings.findIndex((s: any) => s.playerId === userProfile?.id) : -1;
-                                const placementLabel = userPlacementIndex === 0 ? '🥇' : userPlacementIndex === 1 ? '🥈' : userPlacementIndex === 2 ? '🥉' : userPlacementIndex >= 0 ? `#${userPlacementIndex + 1}` : null;
-                                const placementColor = userPlacementIndex === 0 ? 'text-yellow-500' : userPlacementIndex === 1 ? 'text-slate-400' : userPlacementIndex === 2 ? 'text-orange-500' : 'text-slate-500 dark:text-slate-400';
+                                const userPlace =
+                                  userProfile?.id != null
+                                    ? getStandingPlace(t.standings, userProfile.id)
+                                    : null;
+                                const placementLabel =
+                                  userPlace === 1
+                                    ? '🥇'
+                                    : userPlace === 2
+                                      ? '🥈'
+                                      : userPlace === 3
+                                        ? '🥉'
+                                        : userPlace != null
+                                          ? `#${userPlace}`
+                                          : null;
+                                const placementColor =
+                                  userPlace === 1
+                                    ? 'text-yellow-500'
+                                    : userPlace === 2
+                                      ? 'text-slate-400'
+                                      : userPlace === 3
+                                        ? 'text-orange-500'
+                                        : 'text-slate-500 dark:text-slate-400';
                                 const hasAvg9 = !!t.standings?.some((s: any) => s.tournamentAvg9 != null);
                                 const hasAvg12 = !!t.standings?.some((s: any) => s.tournamentAvg12 != null);
                                 const showAverages = hasAvg9 || hasAvg12;
@@ -2614,21 +2633,27 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                                                     </tr>
                                                   </thead>
                                                   <tbody>
-                                                    {t.standings.map((s: any, i: number) => (
+                                                    {t.standings.map((s: any, i: number) => {
+                                                      const place =
+                                                        typeof s.place === 'number' && s.place > 0
+                                                          ? s.place
+                                                          : i + 1;
+                                                      const medalIdx = place - 1;
+                                                      return (
                                                       <tr
                                                         key={s.playerId}
                                                         className="border-b last:border-0 border-slate-50 dark:border-slate-800"
                                                       >
                                                         <td className="p-2 text-center">
-                                                          {medalLabels[i] ?? `#${i + 1}`}
+                                                          {medalLabels[medalIdx] ?? `#${place}`}
                                                         </td>
                                                         <td className="p-2">
                                                           <button
                                                             type="button"
                                                             onClick={() => handlePlayerClick(s.playerId)}
                                                             className={`font-medium hover:underline text-left ${
-                                                              i < 3
-                                                                ? medalColors[i]
+                                                              place <= 3
+                                                                ? medalColors[medalIdx]
                                                                 : 'text-slate-700 dark:text-slate-200'
                                                             }`}
                                                           >
@@ -2656,7 +2681,8 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                                                           </td>
                                                         )}
                                                       </tr>
-                                                    ))}
+                                                      );
+                                                    })}
                                                   </tbody>
                                                 </table>
                                               </div>

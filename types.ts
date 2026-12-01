@@ -203,11 +203,17 @@ export interface Tournament {
     matchesPlayed: number;
     tournamentAvg9?: number | null;
     tournamentAvg12?: number | null;
+    /**
+     * Competition place (1-based). Tied cup non-qualifiers with the same
+     * wins + matchesPlayed share a place; the next place skips ahead.
+     */
+    place?: number;
   }[];
 
   /**
-   * Manual order for a circular head-to-head tie that touches the podium.
-   * When set, Finish & Save uses this order for those players in the final standings.
+   * Manual order for a circular head-to-head tie (league podium / cup advancement).
+   * May include players from multiple cup groups; each group's standings applies
+   * only the subset that belongs to that group.
    */
   standingOrderOverride?: string[];
 }

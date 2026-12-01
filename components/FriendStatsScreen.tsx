@@ -25,6 +25,7 @@ import { useAuth } from '../context/AuthContext';
 import { Button } from './Button';
 import { UserPlus } from 'lucide-react';
 import { GameMode } from '../types';
+import { getStandingPlace } from '../utils/leagueStandings';
 
 interface FriendStatsScreenProps {
   friendProfile: any;
@@ -362,15 +363,13 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
 
     const placementSeriesRaw = userFinishedTournaments
       .map((t, index) => {
-        const placementIndex = t.standings
-          ? t.standings.findIndex((s: any) => s.playerId === friendId)
-          : -1;
-        if (placementIndex < 0) return null;
+        const place = getStandingPlace(t.standings, friendId);
+        if (place == null) return null;
         const label = new Date(t.dateFinished ?? t.dateCreated).toLocaleDateString();
         return {
           seq: index + 1,
           label,
-          placement: placementIndex + 1,
+          placement: place,
         };
       })
       .filter(Boolean) as { seq: number; label: string; placement: number }[];

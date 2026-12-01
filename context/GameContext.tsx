@@ -5,7 +5,13 @@ import { useAuth } from './AuthContext'; // Import useAuth
 import { calculateX01Remaining, checkX01Bust, processCricketHit, CRICKET_NUMBERS } from '../utils/scoring';
 import { isEligibleWinStreakMatch } from '../utils/winStreak';
 import { generateBotVisitHit } from '../utils/botPlay';
-import { applyStandingOrderOverride, compareLeagueStandings } from '../utils/leagueStandings';
+import {
+  applyStandingOrderOverride,
+  assignCompetitionPlaces,
+  compareLeagueStandings,
+  compareRecordOnly,
+  findAdvancementCircularTies,
+} from '../utils/leagueStandings';
 import { isBotPlayerId } from '../types';
 
 // Firebase Imports
@@ -53,7 +59,10 @@ interface GameContextType {
   startTournamentMatch: (matchId: string) => void;
   finishAndSaveTournament: () => void;
   saveStandingOrderOverride: (orderedPlayerIds: string[]) => Promise<void>;
-  generateTiebreakerMatches: (playerIds: string[]) => void;
+  generateTiebreakerMatches: (
+    playerIds: string[],
+    meta?: { groupId?: string }
+  ) => void;
   startCupKnockoutStage: () => void;
   switchTournamentMatchWinner: (tournamentMatchId: string, newWinnerId: string) => void;
   quitTournament: () => void;
@@ -592,15 +601,23 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   const saveStandingOrderOverride = async (orderedPlayerIds: string[]) => {
     if (!activeTournament || orderedPlayerIds.length < 2) return;
     try {
+      // Merge with any existing override (e.g. another cup group's manual order)
+      const prev = activeTournament.standingOrderOverride ?? [];
+      const newSet = new Set(orderedPlayerIds);
+      const kept = prev.filter((id) => !newSet.has(id));
+      const merged = [...kept, ...orderedPlayerIds];
       await updateDoc(doc(db, 'tournaments', activeTournament.id), {
-        standingOrderOverride: orderedPlayerIds,
+        standingOrderOverride: merged,
       });
     } catch (e) {
       console.error('Error saving standing order override:', e);
     }
   };
 
-  const generateTiebreakerMatches = async (playerIds: string[]) => {
+  const generateTiebreakerMatches = async (
+    playerIds: string[],
+    meta?: { groupId?: string }
+  ) => {
     if (!activeTournament || playerIds.length < 2) return;
 
     const newMatches: TournamentMatch[] = [];
@@ -613,6 +630,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
           player2Id: playerIds[j],
           status: 'pending',
           winnerId: null,
+          ...(meta?.groupId
+            ? { stage: 'group' as const, groupId: meta.groupId, round: 0 }
+            : {}),
         });
       }
     }
@@ -620,7 +640,16 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     if (newMatches.length > 0) {
       try {
         const updatedMatches = [...activeTournament.matches, ...newMatches];
-        await updateDoc(doc(db, 'tournaments', activeTournament.id), { matches: updatedMatches });
+        // Drop any manual order covering these players — playoff results should decide.
+        const tiedSet = new Set(playerIds);
+        const prevOverride = activeTournament.standingOrderOverride ?? [];
+        const nextOverride = prevOverride.filter((id) => !tiedSet.has(id));
+        await updateDoc(doc(db, 'tournaments', activeTournament.id), {
+          matches: updatedMatches,
+          ...(prevOverride.length !== nextOverride.length
+            ? { standingOrderOverride: nextOverride }
+            : {}),
+        });
       } catch (e) {
         console.error("Error generating tiebreaker matches:", e);
       }
@@ -653,32 +682,54 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       return;
     }
 
+    const override = activeTournament.standingOrderOverride ?? [];
     const advancers: string[] = [];
 
-    groups.forEach((group) => {
+    for (const group of groups) {
       const playerIds = group.playerIds;
       const finishedMatches = groupMatches.filter(
         (m) => m.groupId === group.id && m.status === 'finished'
       );
 
-      const perPlayer = playerIds.map((pid) => {
-        const wins = finishedMatches.filter((m) => m.winnerId === pid).length;
-        const matchesPlayed = finishedMatches.filter(
-          (m) =>
-            (m.player1Id === pid || m.player2Id === pid) &&
-            m.status === 'finished'
-        ).length;
-        return { playerId: pid, wins, matchesPlayed };
-      });
+      const perPlayerSorted = playerIds
+        .map((pid) => {
+          const wins = finishedMatches.filter((m) => m.winnerId === pid).length;
+          const matchesPlayed = finishedMatches.filter(
+            (m) =>
+              (m.player1Id === pid || m.player2Id === pid) &&
+              m.status === 'finished'
+          ).length;
+          return {
+            playerId: pid,
+            wins,
+            matchesPlayed,
+            tournamentAvg12: null as number | null,
+          };
+        })
+        .sort((a, b) => compareLeagueStandings(a, b, finishedMatches));
 
-      perPlayer.sort((a, b) => {
-        if (b.wins !== a.wins) return b.wins - a.wins;
-        return a.matchesPlayed - b.matchesPlayed;
-      });
+      const unresolved = findAdvancementCircularTies(
+        perPlayerSorted,
+        finishedMatches,
+        cupConfig.advancingPerGroup
+      ).filter(
+        (tie) => !tie.playerIds.every((id) => override.includes(id))
+      );
 
-      const toTake = Math.min(cupConfig.advancingPerGroup, perPlayer.length);
-      advancers.push(...perPlayer.slice(0, toTake).map((p) => p.playerId));
-    });
+      if (unresolved.length > 0) {
+        window.alert(
+          `Resolve the circular head-to-head tie in ${group.name} (playoff matches or manual order) before generating the knockout bracket.`
+        );
+        return;
+      }
+
+      const ordered = override.length
+        ? applyStandingOrderOverride(perPlayerSorted, override)
+        : perPlayerSorted;
+
+      const toTake = Math.min(cupConfig.advancingPerGroup, ordered.length);
+      advancers.push(...ordered.slice(0, toTake).map((p) => p.playerId));
+    }
 
     const totalAdvancers = advancers.length;
     if (!isPowerOfTwo(totalAdvancers) || totalAdvancers < 2) {
@@ -955,10 +1006,16 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
             const statById = new Map(orderedStats.map((s) => [s.playerId, s]));
             const headStats = uniqueHead
               .map((id) => statById.get(id))
-              .filter((s): s is NonNullable<typeof s> => !!s);
-            const tailStats = orderedStats
+              .filter((s): s is NonNullable<typeof s> => !!s)
+              .map((s, idx) => ({ ...s, place: idx + 1 }));
+            // Non-qualifiers: same wins + matchesPlayed → shared place (5,5,7,7…)
+            const tailSorted = orderedStats
               .filter((s) => !seen.has(s.playerId))
-              .sort((a, b) => compareLeagueStandings(a, b, matches));
+              .sort(compareRecordOnly);
+            const tailStats = assignCompetitionPlaces(
+              tailSorted,
+              headStats.length + 1
+            );
             orderedStats = [...headStats, ...tailStats];
           }
         }
