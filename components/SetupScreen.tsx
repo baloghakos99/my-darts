@@ -4,6 +4,12 @@ import { useGame } from '../context/GameContext'; // Note: addPlayer/deletePlaye
 import { useAuth } from '../context/AuthContext';
 import { GameMode, CheckoutMode, CricketMode, TournamentFormat, BOT_AVG_BANDS, isBotPlayerId } from '../types';
 import { createBotPlayer } from '../utils/botPlay';
+import {
+  CUP_SEEDING_RECENT_MATCHES,
+  getRecentWinStats,
+  groupLetterForSeedIndex,
+  rankPlayersByRecentWinRate,
+} from '../utils/playerRanking';
 import { Button } from './Button';
 import { Users, Trophy, Plus, Trash2, Medal, Target, Zap, Scale, UserPlus, X, GripVertical, Crown, Bot } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
@@ -31,6 +37,9 @@ export const SetupScreen: React.FC = () => {
   const [guestName, setGuestName] = useState('');
   const [vsBot, setVsBot] = useState(false);
   const [botAvgBandIndex, setBotAvgBandIndex] = useState(2); // default 40–45
+  /** Cup seeding order (player ids). Auto-ranked by form; user can drag to override. */
+  const [cupSeedOrder, setCupSeedOrder] = useState<string[]>([]);
+  const [cupSeedManual, setCupSeedManual] = useState(false);
 
   useEffect(() => {
     const fetchFriendProfiles = async () => {
@@ -156,6 +165,58 @@ export const SetupScreen: React.FC = () => {
       totalAdvancingFromGroups > 0 &&
       (totalAdvancingFromGroups & (totalAdvancingFromGroups - 1)) === 0);
 
+  const showCupSeeding =
+    isTournament &&
+    tournamentFormat === 'cup' &&
+    isCupConfigValid &&
+    matchPlayers.length >= 2;
+
+  // Keep cup seed order in sync with roster.
+  // Until the user drags, re-auto-rank when players/history change.
+  // After a manual reorder, keep that order and only append newcomers.
+  useEffect(() => {
+    if (!isTournament || tournamentFormat !== 'cup') {
+      setCupSeedOrder([]);
+      setCupSeedManual(false);
+      return;
+    }
+
+    setCupSeedOrder((prev) => {
+      const rankedIds = rankPlayersByRecentWinRate(matchPlayers, matchHistory).map(
+          (entry) => entry.player.id
+        );
+      const idSet = new Set(matchPlayers.map((p) => p.id));
+      const kept = prev.filter((id) => idSet.has(id));
+      const keptSet = new Set(kept);
+
+      if (!cupSeedManual || kept.length === 0) {
+        return rankedIds;
+      }
+
+      const newcomers = rankedIds.filter((id) => !keptSet.has(id));
+      return [...kept, ...newcomers];
+    });
+  }, [isTournament, tournamentFormat, matchPlayers, matchHistory, cupSeedManual]);
+
+  const cupSeeding = useMemo(() => {
+    if (!showCupSeeding) return [];
+    const byId = new Map(matchPlayers.map((p) => [p.id, p]));
+    return cupSeedOrder
+      .map((id, index) => {
+        const player = byId.get(id);
+        if (!player) return null;
+        return {
+          player,
+          seed: index + 1,
+          stats: getRecentWinStats(id, matchHistory),
+        };
+      })
+      .filter(
+        (entry): entry is { player: any; seed: number; stats: ReturnType<typeof getRecentWinStats> } =>
+          entry != null
+      );
+  }, [showCupSeeding, cupSeedOrder, matchPlayers, matchHistory]);
+
   const handleStart = () => {
     if (isTournament) {
       if (tournamentFormat === 'cup' && !isCupConfigValid) {
@@ -173,8 +234,14 @@ export const SetupScreen: React.FC = () => {
               advancingPerGroup: setupCupAdvancingPerGroup,
             }
           : undefined;
+      const playersForTournament =
+        tournamentFormat === 'cup'
+          ? cupSeedOrder
+              .map((id) => matchPlayers.find((p) => p.id === id))
+              .filter(Boolean)
+          : matchPlayers;
       createTournament(
-        matchPlayers,
+        playersForTournament,
         mode,
         checkoutMode,
         cricketMode,
@@ -205,6 +272,19 @@ export const SetupScreen: React.FC = () => {
     items.splice(result.destination.index, 0, reorderedItem);
 
     setMatchPlayers(items);
+  };
+
+  const onCupSeedDragEnd = (result: DropResult) => {
+    if (!result.destination) return;
+    if (result.source.index === result.destination.index) return;
+
+    setCupSeedManual(true);
+    setCupSeedOrder((prev) => {
+      const items = Array.from(prev);
+      const [moved] = items.splice(result.source.index, 1);
+      items.splice(result.destination!.index, 0, moved);
+      return items;
+    });
   };
   const handleExport = () => {
       const data = exportData();
@@ -609,6 +689,87 @@ export const SetupScreen: React.FC = () => {
               power of two (2, 4, 8, 16, …) to create a valid knockout bracket.
             </p>
           </div>
+
+          {showCupSeeding && (
+            <div className="mt-2 space-y-2">
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                Seeding (last {CUP_SEEDING_RECENT_MATCHES} matches win rate)
+              </div>
+              <p className="text-xs text-slate-400 dark:text-slate-500">
+                Auto-ranked by recent form. Drag to reorder — dealt top→bottom into groups (1→A, 2→B, …).
+              </p>
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
+                <DragDropContext onDragEnd={onCupSeedDragEnd}>
+                  <Droppable droppableId="cup-seeding">
+                    {(provided) => (
+                      <div
+                        {...provided.droppableProps}
+                        ref={provided.innerRef}
+                        className="divide-y divide-slate-100 dark:divide-slate-800"
+                      >
+                        {cupSeeding.map((entry, index) => {
+                          const name =
+                            entry.player.username ||
+                            entry.player.email ||
+                            entry.player.name ||
+                            'Player';
+                          const groupLetter = groupLetterForSeedIndex(
+                            index,
+                            setupCupGroupCount
+                          );
+                          const winPct =
+                            entry.stats.games > 0
+                              ? `${Math.round(entry.stats.winRate * 100)}%`
+                              : '—';
+                          return (
+                            <Draggable
+                              key={entry.player.id}
+                              draggableId={`seed-${entry.player.id}`}
+                              index={index}
+                            >
+                              {(dragProvided, snapshot) => (
+                                <div
+                                  ref={dragProvided.innerRef}
+                                  {...dragProvided.draggableProps}
+                                  className={`flex items-center gap-2 px-3 py-2.5 text-sm text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 ${
+                                    snapshot.isDragging
+                                      ? 'shadow-lg ring-1 ring-green-300 dark:ring-green-700'
+                                      : ''
+                                  }`}
+                                >
+                                  <div
+                                    {...dragProvided.dragHandleProps}
+                                    className="cursor-grab text-slate-300 dark:text-slate-600 hover:text-slate-500 dark:hover:text-slate-400 shrink-0"
+                                  >
+                                    <GripVertical size={18} />
+                                  </div>
+                                  <span className="w-7 h-7 shrink-0 rounded-full bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-300 text-xs font-bold flex items-center justify-center">
+                                    {index + 1}
+                                  </span>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="font-medium truncate">{name}</div>
+                                    <div className="text-xs text-slate-400 dark:text-slate-500">
+                                      {entry.stats.games > 0
+                                        ? `${entry.stats.wins}/${entry.stats.games} wins · ${winPct}`
+                                        : 'No recent matches'}
+                                    </div>
+                                  </div>
+                                  <span className="shrink-0 text-xs font-semibold px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                    Group {groupLetter}
+                                  </span>
+                                </div>
+                              )}
+                            </Draggable>
+                          );
+                        })}
+                        {provided.placeholder}
+                      </div>
+                    )}
+                  </Droppable>
+                </DragDropContext>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

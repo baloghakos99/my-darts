@@ -493,9 +493,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         return;
       }
 
-      // Shuffle players for fair random distribution into groups
-      const shuffledPlayers = [...players].sort(() => Math.random() - 0.5);
-
+      // Use caller order as seeding (setup ranks by form; user may reorder), then deal top→bottom
       const groups: { id: string; name: string; playerIds: string[] }[] = Array.from(
         { length: groupCount },
         (_, index) => ({
@@ -505,7 +503,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         })
       );
 
-      shuffledPlayers.forEach((p, index) => {
+      players.forEach((p, index) => {
         const groupIndex = index % groupCount;
         groups[groupIndex].playerIds.push(p.id);
       });
