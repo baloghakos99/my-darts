@@ -213,7 +213,7 @@ export const GameScreenCricket: React.FC = () => {
               {cricketNumbers.map(num => (
                 <div key={num} className={`flex items-center justify-center h-10 border-b border-slate-200 dark:border-slate-700 last:border-b-0 px-2 transition-colors ${activeMatch.players.every(p => (p.cricketMarks?.[num] || 0) >= 3) ? 'bg-slate-100 dark:bg-slate-800' : ''}`}>
                   <div className="grid grid-cols-3 gap-1 w-full">
-                    {[1, 2, 3].map(multiplier => {
+                    {([1, 2, 3] as const).map((multiplier) => {
                       if (num === 25 && multiplier === 3) return <div key={multiplier}></div>; // No T25
                       const isBull = num === 25;
                       const label = isBull ? (multiplier === 1 ? '25' : 'BULL') : `${multiplier > 1 ? (multiplier === 2 ? 'D' : 'T') : ''}${num}`;

@@ -66,6 +66,9 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
   const [winsLossesPeriod, setWinsLossesPeriod] = useState<'month' | 'year'>('year');
   const [winsLossesSelectedMonthKey, setWinsLossesSelectedMonthKey] = useState<string>('');
   const [winsLossesSelectedYear, setWinsLossesSelectedYear] = useState<number>(() => new Date().getFullYear());
+  // 12-dart averages leaderboard: all-time by default, optional per-month view
+  const [averagesPeriod, setAveragesPeriod] = useState<'all' | 'month'>('all');
+  const [averagesSelectedMonthKey, setAveragesSelectedMonthKey] = useState<string>('');
 
   // Head to Head State (controlled from App when provided, so it survives tab/nav changes)
   const [internalH2hPlayer1, setInternalH2hPlayer1] = useState<string>('');
@@ -163,6 +166,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
   };
 
   const MIN_MATCHES_FOR_LEADERBOARD = 15;
+  const MIN_MATCHES_FOR_MONTHLY_AVERAGES = 5;
 
   const x01UserStats = useMemo(() => {
     return allUsers.map(user => {
@@ -536,8 +540,58 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     const currentUser = userProfile;
     if (!currentUser) return null;
 
-    const averagesData = allUsers
-      .map(user => {
+    const averagesMonthsWithData = (() => {
+      const byMonth = new Map<
+        string,
+        { key: string; monthStartTs: number; year: number; monthIndex: number; label: string }
+      >();
+
+      // Only months where the logged-in user has their own 12-dart average data.
+      matchHistory
+        .filter(
+          (m) =>
+            !m.isBotMatch &&
+            m.mode !== GameMode.CRICKET &&
+            !!m.date &&
+            m.playerIds?.includes(currentUser.id)
+        )
+        .forEach((m) => {
+          if (computeMatch12DartAverage(m, currentUser.id) == null) return;
+          const d = new Date(m.date);
+          if (Number.isNaN(d.getTime())) return;
+          const year = d.getFullYear();
+          const monthIndex = d.getMonth();
+          const key = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+          if (byMonth.has(key)) return;
+          const monthStart = new Date(year, monthIndex, 1, 0, 0, 0, 0);
+          byMonth.set(key, {
+            key,
+            monthStartTs: monthStart.getTime(),
+            year,
+            monthIndex,
+            label: monthStart.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }),
+          });
+        });
+
+      return Array.from(byMonth.values()).sort((a, b) => a.monthStartTs - b.monthStartTs);
+    })();
+
+    const averagesSelectedMonthKeyResolved = (() => {
+      if (!averagesMonthsWithData.length) return '';
+      const hasState =
+        averagesSelectedMonthKey &&
+        averagesMonthsWithData.some((m) => m.key === averagesSelectedMonthKey);
+      return hasState
+        ? averagesSelectedMonthKey
+        : averagesMonthsWithData[averagesMonthsWithData.length - 1].key;
+    })();
+
+    const averagesSelectedMonth = averagesMonthsWithData.find(
+      (m) => m.key === averagesSelectedMonthKeyResolved
+    );
+
+    const averagesDataAllTime = allUsers
+      .map((user) => {
         const x01Games = matchHistory.filter(
           (m) => !m.isBotMatch && m.mode !== GameMode.CRICKET && m.playerIds.includes(user.id)
         ).length;
@@ -553,6 +607,54 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
         const bVal = b.overall12 ?? 0;
         return bVal - aVal;
       });
+
+    const averagesDataMonthly = (() => {
+      if (!averagesSelectedMonth) return [];
+
+      const monthStartTs = averagesSelectedMonth.monthStartTs;
+      const monthEndTs = new Date(
+        averagesSelectedMonth.year,
+        averagesSelectedMonth.monthIndex + 1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ).getTime();
+
+      const monthMatches = matchHistory.filter((m) => {
+        if (m.isBotMatch || m.mode === GameMode.CRICKET || !m.date) return false;
+        const d = new Date(m.date);
+        if (Number.isNaN(d.getTime())) return false;
+        const ts = d.getTime();
+        return ts >= monthStartTs && ts < monthEndTs;
+      });
+
+      return allUsers
+        .map((user) => {
+          const avgs: number[] = [];
+          monthMatches.forEach((m) => {
+            if (!m.playerIds?.includes(user.id)) return;
+            const avg = computeMatch12DartAverage(m, user.id);
+            if (avg != null) avgs.push(avg);
+          });
+          if (avgs.length < MIN_MATCHES_FOR_MONTHLY_AVERAGES) {
+            return null;
+          }
+          const overall12 = avgs.reduce((sum, v) => sum + v, 0) / avgs.length;
+          return {
+            name: user.username || user.email,
+            overall12,
+            games: avgs.length,
+          };
+        })
+        .filter((d): d is { name: string; overall12: number; games: number } => d != null)
+        .sort((a, b) => b.overall12 - a.overall12);
+    })();
+
+    const averagesData = averagesPeriod === 'month' ? averagesDataMonthly : averagesDataAllTime;
+    const showAveragesChart =
+      averagesDataAllTime.length > 0 || averagesMonthsWithData.length > 0;
 
     // Make sure all player names are visible on the Y axis.
     const averagesYAxisWidth = (() => {
@@ -1350,72 +1452,143 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
           </div>
         )}
 
-        {averagesData.length > 0 && (
+        {showAveragesChart && (
           <div className="order-5 bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-            <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200 text-center">
-              All-time 12-dart Averages
-            </h3>
-            <div className="h-72 w-full">
-              <ResponsiveContainer
-                width="100%"
-                height="100%"
-                className="focus:outline-none focus-visible:outline-none"
-              >
-                <BarChart
-                  data={averagesData}
-                  layout="vertical"
-                  margin={{ top: 10, right: 16, left: 0, bottom: 8 }}
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setAveragesPeriod('all')}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+                    averagesPeriod === 'all'
+                      ? 'bg-white dark:bg-slate-800 text-green-700 dark:text-green-300 border border-slate-200 dark:border-slate-700'
+                      : 'text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-200'
+                  }`}
                 >
-                  <XAxis
-                    type="number"
-                    tick={{ fontSize: 12, fill: chartColors.tick }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    tick={{ fontSize: 11, fill: chartColors.tick }}
-                    width={averagesYAxisWidth}
-                    axisLine={false}
-                    tickLine={false}
-                    interval={0}
-                  />
-                  {/* <Tooltip
-                    cursor={{ fill: chartColors.cursor }}
-                    contentStyle={{
-                      backgroundColor: chartColors.tooltipBg,
-                      borderColor: chartColors.tooltipBorder,
-                      color: 'white'
-                    }}
-                    labelStyle={{ color: chartColors.tooltipTitle }}
-                    formatter={(value: any) =>
-                      typeof value === 'number'
-                        ? [value.toFixed(1), '12-dart average']
-                        : ['—', '12-dart average']
+                  All-time
+                </button>
+                <button
+                  onClick={() => {
+                    setAveragesPeriod('month');
+                    if (!averagesSelectedMonthKey && averagesSelectedMonthKeyResolved) {
+                      setAveragesSelectedMonthKey(averagesSelectedMonthKeyResolved);
                     }
-                  /> */}
-                  <Legend />
-                  <Bar
-                    dataKey="overall12"
-                    name="12-dart average"
-                    fill="transparent"
-                    stroke="#22c55e"
-                    strokeWidth={2}
-                    radius={[0, 4, 4, 0]}
+                  }}
+                  disabled={averagesMonthsWithData.length === 0}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                    averagesPeriod === 'month'
+                      ? 'bg-white dark:bg-slate-800 text-green-700 dark:text-green-300 border border-slate-200 dark:border-slate-700'
+                      : 'text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Month
+                </button>
+              </div>
+
+              {averagesPeriod === 'month' && averagesSelectedMonth && averagesMonthsWithData.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <button
+                    disabled={
+                      averagesMonthsWithData.findIndex((m) => m.key === averagesSelectedMonth.key) <= 0
+                    }
+                    className="disabled:opacity-50 disabled:cursor-not-allowed p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800"
+                    onClick={() => {
+                      const idx = averagesMonthsWithData.findIndex(
+                        (m) => m.key === averagesSelectedMonth.key
+                      );
+                      const prev = averagesMonthsWithData[idx - 1];
+                      if (prev) setAveragesSelectedMonthKey(prev.key);
+                    }}
+                    aria-label="Previous month"
+                    title="Previous month"
                   >
-                    <LabelList
-                      dataKey="overall12"
-                      position="insideRight"
-                      formatter={(value) =>
-                        typeof value === 'number' ? value.toFixed(1) : ''
-                      }
-                      style={{ fill: '#16a34a', fontSize: 11, fontWeight: 600 }}
-                    />
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+                    &lt;
+                  </button>
+                  <div className="text-sm font-semibold text-slate-700 dark:text-slate-200 min-w-[5.5rem] text-center">
+                    {averagesSelectedMonth.label}
+                  </div>
+                  <button
+                    disabled={
+                      averagesMonthsWithData.findIndex((m) => m.key === averagesSelectedMonth.key) >=
+                      averagesMonthsWithData.length - 1
+                    }
+                    className="disabled:opacity-50 disabled:cursor-not-allowed p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800"
+                    onClick={() => {
+                      const idx = averagesMonthsWithData.findIndex(
+                        (m) => m.key === averagesSelectedMonth.key
+                      );
+                      const next = averagesMonthsWithData[idx + 1];
+                      if (next) setAveragesSelectedMonthKey(next.key);
+                    }}
+                    aria-label="Next month"
+                    title="Next month"
+                  >
+                    &gt;
+                  </button>
+                </div>
+              )}
             </div>
+
+            <h3 className="text-lg font-semibold mb-4 text-slate-700 dark:text-slate-200 text-center">
+              {averagesPeriod === 'all'
+                ? 'All-time 12-dart Averages'
+                : '12-dart Averages'}
+            </h3>
+
+            {averagesData.length > 0 ? (
+              <div className="h-72 w-full">
+                <ResponsiveContainer
+                  width="100%"
+                  height="100%"
+                  className="focus:outline-none focus-visible:outline-none"
+                >
+                  <BarChart
+                    data={averagesData}
+                    layout="vertical"
+                    margin={{ top: 10, right: 16, left: 0, bottom: 8 }}
+                  >
+                    <XAxis
+                      type="number"
+                      tick={{ fontSize: 12, fill: chartColors.tick }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      tick={{ fontSize: 11, fill: chartColors.tick }}
+                      width={averagesYAxisWidth}
+                      axisLine={false}
+                      tickLine={false}
+                      interval={0}
+                    />
+                    <Legend />
+                    <Bar
+                      dataKey="overall12"
+                      name="12-dart average"
+                      fill="transparent"
+                      stroke="#22c55e"
+                      strokeWidth={2}
+                      radius={[0, 4, 4, 0]}
+                    >
+                      <LabelList
+                        dataKey="overall12"
+                        position="insideRight"
+                        formatter={(value) =>
+                          typeof value === 'number' ? value.toFixed(1) : ''
+                        }
+                        style={{ fill: '#16a34a', fontSize: 11, fontWeight: 600 }}
+                      />
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="h-40 flex items-center justify-center text-sm text-slate-400 dark:text-slate-500 text-center px-4">
+                {averagesPeriod === 'month'
+                  ? `Not enough X01 matches this month (min. ${MIN_MATCHES_FOR_MONTHLY_AVERAGES} per player).`
+                  : 'No 12-dart averages yet.'}
+              </div>
+            )}
           </div>
         )}
 

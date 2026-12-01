@@ -13,7 +13,7 @@ export const isEligibleWinStreakMatch = (
 ): boolean => {
   if (!match.winnerId) return false;
   if (match.isBotMatch) return false;
-  if (match.mode === GameMode.CRICKET || match.mode === 'Cricket') return false;
+  if (match.mode === GameMode.CRICKET) return false;
   if (!Array.isArray(match.playerIds) || match.playerIds.length !== 2) return false;
   return true;
 };
