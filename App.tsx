@@ -13,16 +13,18 @@ import AuthScreen from './components/AuthScreen';
 import UsernamePrompt from './components/UsernamePrompt';
 import ProfileScreen from './components/ProfileScreen';
 import SettingsScreen from './components/SettingsScreen';
+import AdminScreen from './components/AdminScreen';
 import { GameScreen2 } from './components/GameScreen2';
 import { GameScreen3 } from './components/GameScreen3';
 import { GameScreenCricket } from './components/GameScreenCricket';
 import { UpdatePrompt } from './components/UpdatePrompt';
 
-type View = 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends' | 'settings' | 'friendStats';
+type View = 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends' | 'settings' | 'friendStats' | 'admin';
 
 const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ view, setView }) => {
   const { activeMatch, activeTournament, resumeMatch } = useGame();
   const { signOut, userProfile } = useAuth();
+  const isSuperAdmin = userProfile?.isSuperAdmin === true;
   const [selectedFriendProfile, setSelectedFriendProfile] = useState<any | null>(null);
   const [friendStatsReturnView, setFriendStatsReturnView] = useState<View>('profile');
   const [statsTab, setStatsTab] = useState<StatsTab>('overview');
@@ -38,6 +40,12 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
           setView('tournament');
       }
   }, [activeMatch, activeTournament]);
+
+  React.useEffect(() => {
+    if (view === 'admin' && !isSuperAdmin) {
+      setView('setup');
+    }
+  }, [view, isSuperAdmin, setView]);
 
   const openFriendStats = (friendProfile: any) => {
     if (view !== 'friendStats') {
@@ -104,7 +112,11 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
     if (view === 'profile' || view === 'friends') {
       return <ProfileScreen setView={setView} onViewFriendStats={openFriendStats} />;
     }
-    if (view === 'settings') return <SettingsScreen />;
+    if (view === 'settings') return <SettingsScreen setView={setView} />;
+    if (view === 'admin') {
+      if (!isSuperAdmin) return <SetupScreen />;
+      return <AdminScreen setView={setView} />;
+    }
     return <SetupScreen />;
   };
 

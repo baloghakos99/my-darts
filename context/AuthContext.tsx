@@ -18,6 +18,8 @@ interface AuthContextType {
   acceptFriendRequest: (fromUid: string) => Promise<void>;
   declineFriendRequest: (fromUid: string) => Promise<void>;
   removeFriend: (friendUid: string) => Promise<void>;
+  /** Super-admin only: create mutual active friendships between targetUserId and each of friendIds. */
+  adminForceFriendships: (targetUserId: string, friendIds: string[]) => Promise<void>;
   refetchUserProfile: () => Promise<void>;
 }
 
@@ -272,8 +274,61 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }));
   };
 
+  const adminForceFriendships = async (targetUserId: string, friendIds: string[]) => {
+    if (!user) throw new Error('Not authenticated');
+    if (userProfile?.isSuperAdmin !== true) throw new Error('Not authorized');
+    if (!targetUserId || friendIds.length === 0) return;
+
+    const uniqueFriendIds = [...new Set(friendIds)].filter(
+      (id) => id && id !== targetUserId
+    );
+
+    for (const friendId of uniqueFriendIds) {
+      const targetRef = doc(db, 'users', targetUserId);
+      const friendRef = doc(db, 'users', friendId);
+      const [targetSnap, friendSnap] = await Promise.all([
+        getDoc(targetRef),
+        getDoc(friendRef),
+      ]);
+
+      if (!targetSnap.exists() || !friendSnap.exists()) {
+        throw new Error('One of the selected users no longer exists.');
+      }
+
+      const targetFriends: { userId: string; status: string }[] =
+        targetSnap.data()?.friends ?? [];
+      const friendFriends: { userId: string; status: string }[] =
+        friendSnap.data()?.friends ?? [];
+
+      const existingOnTarget = targetFriends.find((f) => f.userId === friendId);
+      const existingOnFriend = friendFriends.find((f) => f.userId === targetUserId);
+
+      // Already mutual active friends — skip
+      if (
+        existingOnTarget?.status === 'active' &&
+        existingOnFriend?.status === 'active'
+      ) {
+        continue;
+      }
+
+      if (existingOnTarget) {
+        await updateDoc(targetRef, { friends: arrayRemove(existingOnTarget) });
+      }
+      if (existingOnFriend) {
+        await updateDoc(friendRef, { friends: arrayRemove(existingOnFriend) });
+      }
+
+      await updateDoc(targetRef, {
+        friends: arrayUnion({ userId: friendId, status: 'active' }),
+      });
+      await updateDoc(friendRef, {
+        friends: arrayUnion({ userId: targetUserId, status: 'active' }),
+      });
+    }
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, userProfile, profileLoading, signIn, signUp, signOut, createProfile, updateProfile, updateSettings, sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend, refetchUserProfile }}>
+    <AuthContext.Provider value={{ user, loading, userProfile, profileLoading, signIn, signUp, signOut, createProfile, updateProfile, updateSettings, sendFriendRequest, acceptFriendRequest, declineFriendRequest, removeFriend, adminForceFriendships, refetchUserProfile }}>
       {children}
     </AuthContext.Provider>
   );

@@ -86,7 +86,7 @@ interface GameContextType {
   // New state to hold profiles for the current match
   matchPlayerProfiles: any[];
 
-  setView: (view: 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends' | 'settings' | 'friendStats') => void;
+  setView: (view: 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends' | 'settings' | 'friendStats' | 'admin') => void;
 
   // Persistent setup state
   setupPlayers: any[];

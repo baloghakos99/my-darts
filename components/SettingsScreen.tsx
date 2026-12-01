@@ -2,17 +2,22 @@ import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { Button } from './Button';
-import { Moon, Sun } from 'lucide-react';
+import { Moon, Sun, Shield } from 'lucide-react';
 // import { Flame } from 'lucide-react';
 // import { recalculateAllWinStreaks } from '../utils/winStreak';
 
 type GameViewMode = 'all-in-one' | 'tabs' | 'per-turn';
 
-export const SettingsScreen: React.FC = () => {
+type SettingsScreenProps = {
+  setView: (view: 'admin' | 'settings') => void;
+};
+
+export const SettingsScreen: React.FC<SettingsScreenProps> = ({ setView }) => {
   const { userProfile, updateSettings, profileLoading } = useAuth();
   const { isDarkMode, toggleDarkMode } = useTheme();
   // const [recalculatingStreaks, setRecalculatingStreaks] = useState(false);
 
+  const isSuperAdmin = userProfile?.isSuperAdmin === true;
   const currentMethod = userProfile?.settings?.gameViewMode || 'per-turn';
 
   const handleMethodChange = async (method: GameViewMode) => {
@@ -158,7 +163,7 @@ export const SettingsScreen: React.FC = () => {
       */}
 
       {/* Cache */}
-      <div className="w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-6">
+      <div className="w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-6 mb-6">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-sm font-medium text-slate-600 dark:text-slate-300">Get Latest Version</p>
@@ -169,6 +174,25 @@ export const SettingsScreen: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {isSuperAdmin && (
+        <div className="w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-6">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                <Shield size={16} className="text-green-600" />
+                Admin
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Open super admin tools
+              </p>
+            </div>
+            <Button variant="outline" onClick={() => setView('admin')} className="shrink-0">
+              Open Admin
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
