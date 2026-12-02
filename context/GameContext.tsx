@@ -967,6 +967,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       initialScore: initialScore,
     }));
 
+    // Tag with active session when both players are on the session roster
+    // (same eligibility as freeform; winner-only tournaments still count).
+    const sessionId = resolveSessionIdForMatch(
+      playerIds.filter(Boolean).map((id) => ({ id })),
+      false
+    );
+
     const newMatch: Match = {
       id: generateId(),
       date: new Date().toISOString(),
@@ -983,7 +990,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       winnerOnly: !!activeTournament.winnerOnly,
       
       tournamentId: activeTournament.id,
-      tournamentMatchId: tMatch.id
+      tournamentMatchId: tMatch.id,
+      ...(sessionId ? { sessionId } : {}),
     };
 
     setActiveMatch(newMatch);

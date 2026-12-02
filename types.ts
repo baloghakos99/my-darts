@@ -125,7 +125,7 @@ export type SessionStatus = 'active' | 'finished';
 
 /**
  * Informal play session among a fixed roster of friends.
- * While active, eligible freeform matches among session players are tagged with sessionId.
+ * While active, eligible freeform and tournament matches among session players are tagged with sessionId.
  */
 export interface Session {
   id: string;
