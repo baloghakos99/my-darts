@@ -108,47 +108,6 @@ export const GameScreenCricket: React.FC = () => {
 
   const cricketNumbers = [20, 19, 18, 17, 16, 15, 25]; // 25 is Bull
 
-  const renderPlayerColumn = (player: typeof activeMatch.players[0], index: number) => {
-    const profile = matchPlayerProfiles.find(p => p.id === player.playerId);
-    const isActive = activeMatch.currentTurnIndex === index;
-
-    const mpr = playerMarksPerRound[player.playerId] || 0;
-    return (
-      // When active, we add a subtle glow effect instead of changing the background, so hit markers are visible.
-      <div key={player.playerId} className={`flex flex-col border-r border-slate-200 dark:border-slate-700 last:border-r-0 transition-all ${isActive ? 'bg-green-50 dark:bg-green-900/20 shadow-lg ring-2 ring-green-200 dark:ring-green-700' : 'bg-white dark:bg-slate-900'}`}>
-        {/* Header */}
-        <div className="p-2 sm:p-3 border-b border-slate-200 dark:border-slate-700 text-center">
-          <h3 className="font-bold text-slate-800 dark:text-slate-100 truncate text-base">{profile?.username || `Player ${index + 1}`}</h3>
-          <p className="font-mono font-bold text-4xl text-slate-900 dark:text-slate-50">{player.currentScore}</p>
-        </div>
-        {/* Hit Markers */}
-        <div className="flex-1">
-          {cricketNumbers.map(num => {
-            const hits = player.cricketMarks && player.cricketMarks[num] || 0;
-            const isNumberClosed = activeMatch.players.every(p => (p.cricketMarks?.[num] || 0) >= 3);
-            return (
-              <div key={num} className={`flex items-center justify-center h-10 border-b border-slate-200 dark:border-slate-700 last:border-b-0 transition-colors ${isNumberClosed ? 'bg-slate-100 dark:bg-slate-800' : ''}`}>
-                <div className="flex gap-1.5">
-                  {Array.from({ length: 3 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className={`w-2 h-5 rounded-full transition-all ${hits > i ? 'bg-green-500' : 'bg-slate-200 dark:bg-slate-700'}`}
-                    ></div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        {/* Footer */}
-        <div className="p-2 border-t border-slate-200 dark:border-slate-700 text-center bg-slate-50 dark:bg-slate-800">
-          <p className="text-xs text-slate-500 dark:text-slate-400">MPR</p>
-          <p className="font-bold text-slate-800 dark:text-slate-100 text-lg">{mpr.toFixed(2)}</p>
-        </div>
-      </div>
-    );
-  };
-
   return (
     <div className="flex flex-col h-full max-w-5xl mx-auto p-2 sm:p-4">
       <GameHeader
@@ -162,7 +121,7 @@ export const GameScreenCricket: React.FC = () => {
         turnTotal={activeMatch.currentTurnHits.reduce((sum, h) => sum + (h.value * h.multiplier), 0)}
       />
 
-            {/* Current Turn Feedback */}
+      {/* Current Turn Feedback */}
       <div className="flex flex-col items-center justify-center my-2 min-h-[24px]">
         <div className="flex gap-1.5 mb-0.5 min-h-[24px] items-center">
             {activeMatch.currentTurnHits.map((h, i) => (
@@ -181,80 +140,182 @@ export const GameScreenCricket: React.FC = () => {
         )}
       </div>
 
-      {/* Main Grid: Inputs + Player Scoreboard Columns */}
-      <div className="my-4 border border-slate-200 dark:border-slate-700 rounded-lg shadow-sm overflow-hidden flex-1 flex flex-col">
-        <div
-          className="grid overflow-x-auto"
-          style={{ gridTemplateColumns: `120px repeat(${activeMatch.players.length}, minmax(110px, 1fr))` }}>
-          {/* Input Column */}
-          <div className="flex flex-col border-r border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50">
-            {/* Header */}
-            <div className="p-2 sm:p-3 border-b border-slate-200 dark:border-slate-700 text-center flex flex-col justify-center gap-1.5 h-[89px]">
-              <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={isInputDisabled}
-                  onClick={() => addHit({ value: 0, multiplier: 1, isBull: false, timestamp: Date.now() })}
-              >
-                  Miss
-              </Button>
-              {activeMatch.currentTurnHits.length > 0 ? (
-                  <Button variant="outline" size="sm" onClick={undoLastHit}>
-                      <Undo2 className="mr-1.5 h-4 w-4" /> Undo
-                  </Button>
-              ) : (
-                  <Button variant="outline" size="sm" onClick={rewindToPreviousTurn} disabled={activeMatch.history.length === 0}>
-                      <SkipBack className="mr-1.5 h-4 w-4" /> Prev. Turn
-                  </Button>
-              )}
-            </div>
-            {/* Input Buttons */}
-            <div className="flex-1">
-              {cricketNumbers.map(num => (
-                <div key={num} className={`flex items-center justify-center h-10 border-b border-slate-200 dark:border-slate-700 last:border-b-0 px-2 transition-colors ${activeMatch.players.every(p => (p.cricketMarks?.[num] || 0) >= 3) ? 'bg-slate-100 dark:bg-slate-800' : ''}`}>
-                  <div className="grid grid-cols-3 gap-1 w-full">
-                    {([1, 2, 3] as const).map((multiplier) => {
-                      if (num === 25 && multiplier === 3) return <div key={multiplier}></div>; // No T25
-                      const isBull = num === 25;
-                      const label = isBull ? (multiplier === 1 ? '25' : 'BULL') : `${multiplier > 1 ? (multiplier === 2 ? 'D' : 'T') : ''}${num}`;
-                      const isNumberClosed = activeMatch.players.every(p => (p.cricketMarks?.[num] || 0) >= 3);
-                      const isDisabled = isInputDisabled || isNumberClosed;
-                      return (
-                        <button
-                          key={multiplier}
-                          disabled={isDisabled}
-                          onClick={() => addHit({ value: num, multiplier, isBull, timestamp: Date.now() })}
-                          className={`text-xs font-semibold rounded py-1 transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
-                            isInputDisabled ? 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400' :
-                            isBull ? (multiplier === 1 ? 'bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-300 hover:bg-green-200 dark:hover:bg-green-900/60' : 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300 hover:bg-red-200 dark:hover:bg-red-900/60') :
-                            'bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 border border-slate-200 dark:border-slate-600 text-slate-800 dark:text-slate-100'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+      {/* Player scores — rows */}
+      <div className="mb-3 border border-slate-200 dark:border-slate-700 rounded-lg shadow-sm overflow-x-auto bg-white dark:bg-slate-900">
+        <table className="w-full min-w-[320px] text-center text-sm">
+          <thead>
+            <tr className="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] sm:text-xs uppercase tracking-wide">
+              <th className="p-1.5 sm:p-2 text-left sticky left-0 bg-slate-50 dark:bg-slate-800">Player</th>
+              <th className="p-1.5 sm:p-2">Pts</th>
+              {cricketNumbers.map((n) => (
+                <th key={n} className="p-1 sm:p-2 font-semibold">
+                  {n === 25 ? 'B' : n}
+                </th>
               ))}
-            </div>
-            {/* Footer */}
-            <div className="p-2 border-t border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 flex items-center justify-center h-[33px]">
-              <Button 
-                variant="primary" 
-                className={`w-full font-bold transition-all h-[30px] ${isInputDisabled && !activeMatch.isFinished ? 'bg-green-700 ring-4 ring-green-100 ring-offset-0 shadow-lg animate-pulse' : 'bg-green-600 hover:bg-green-700'}`} 
-                onClick={nextPlayer}
+              <th className="p-1.5 sm:p-2">MPR</th>
+            </tr>
+          </thead>
+          <tbody>
+            {activeMatch.players.map((player, index) => {
+              const profile = matchPlayerProfiles.find((p) => p.id === player.playerId);
+              const isActive = activeMatch.currentTurnIndex === index;
+              const mpr = playerMarksPerRound[player.playerId] || 0;
+              return (
+                <tr
+                  key={player.playerId}
+                  className={`border-t border-slate-100 dark:border-slate-800 transition-colors ${
+                    isActive
+                      ? 'bg-green-50 dark:bg-green-900/20'
+                      : ''
+                  }`}
+                >
+                  <td
+                    className={`p-1.5 sm:p-2 text-left font-bold truncate max-w-[72px] sm:max-w-[120px] sticky left-0 ${
+                      isActive
+                        ? 'text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/20'
+                        : 'text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900'
+                    }`}
+                  >
+                    {isActive ? '► ' : ''}
+                    {profile?.username || `Player ${index + 1}`}
+                  </td>
+                  <td className="p-1.5 sm:p-2 font-mono font-bold text-base sm:text-lg text-slate-900 dark:text-slate-50 tabular-nums">
+                    {player.currentScore}
+                  </td>
+                  {cricketNumbers.map((num) => {
+                    const hits = player.cricketMarks?.[num] || 0;
+                    const isNumberClosed = activeMatch.players.every(
+                      (p) => (p.cricketMarks?.[num] || 0) >= 3
+                    );
+                    return (
+                      <td
+                        key={num}
+                        className={`p-1 ${isNumberClosed ? 'bg-slate-100 dark:bg-slate-800/80' : ''}`}
+                      >
+                        <div className="flex items-center justify-center gap-0.5">
+                          {Array.from({ length: 3 }).map((_, i) => (
+                            <div
+                              key={i}
+                              className={`w-1.5 h-4 sm:w-2 sm:h-5 rounded-full transition-all ${
+                                hits > i
+                                  ? 'bg-green-500'
+                                  : 'bg-slate-200 dark:bg-slate-700'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </td>
+                    );
+                  })}
+                  <td className="p-1.5 sm:p-2 font-mono text-xs sm:text-sm text-slate-600 dark:text-slate-300 tabular-nums">
+                    {mpr.toFixed(2)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Input pad */}
+      <div className="flex-1 flex flex-col min-h-0 border border-slate-200 dark:border-slate-700 rounded-lg shadow-sm overflow-hidden bg-slate-50/50 dark:bg-slate-800/50">
+        <div className="p-2 border-b border-slate-200 dark:border-slate-700 flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="flex-1"
+            disabled={isInputDisabled}
+            onClick={() =>
+              addHit({ value: 0, multiplier: 1, isBull: false, timestamp: Date.now() })
+            }
+          >
+            Miss
+          </Button>
+          {activeMatch.currentTurnHits.length > 0 ? (
+            <Button variant="outline" size="sm" className="flex-1" onClick={undoLastHit}>
+              <Undo2 className="mr-1.5 h-4 w-4" /> Undo
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1"
+              onClick={rewindToPreviousTurn}
+              disabled={activeMatch.history.length === 0}
+            >
+              <SkipBack className="mr-1.5 h-4 w-4" /> Prev. Turn
+            </Button>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+          {cricketNumbers.map((num) => {
+            const isNumberClosed = activeMatch.players.every(
+              (p) => (p.cricketMarks?.[num] || 0) >= 3
+            );
+            return (
+              <div
+                key={num}
+                className={`grid grid-cols-3 gap-1.5 ${
+                  isNumberClosed ? 'opacity-50' : ''
+                }`}
               >
-                Next <SkipForward className="ml-1.5 h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-          {activeMatch.players.map(renderPlayerColumn)}
+                {([1, 2, 3] as const).map((multiplier) => {
+                  if (num === 25 && multiplier === 3) {
+                    return <div key={multiplier} />;
+                  }
+                  const isBull = num === 25;
+                  const label = isBull
+                    ? multiplier === 1
+                      ? '25'
+                      : 'BULL'
+                    : `${multiplier > 1 ? (multiplier === 2 ? 'D' : 'T') : ''}${num}`;
+                  const isDisabled = isInputDisabled || isNumberClosed;
+                  return (
+                    <button
+                      key={multiplier}
+                      disabled={isDisabled}
+                      onClick={() =>
+                        addHit({
+                          value: num,
+                          multiplier,
+                          isBull,
+                          timestamp: Date.now(),
+                        })
+                      }
+                      className={`h-11 sm:h-12 text-sm font-semibold rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                        isInputDisabled
+                          ? 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
+                          : isBull
+                            ? multiplier === 1
+                              ? 'bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-300 hover:bg-green-200 dark:hover:bg-green-900/60'
+                              : 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300 hover:bg-red-200 dark:hover:bg-red-900/60'
+                            : 'bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 border border-slate-200 dark:border-slate-600 text-slate-800 dark:text-slate-100'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="p-2 border-t border-slate-200 dark:border-slate-700">
+          <Button
+            variant="primary"
+            className={`w-full font-bold transition-all h-11 ${
+              isInputDisabled && !activeMatch.isFinished
+                ? 'bg-green-700 ring-4 ring-green-100 ring-offset-0 shadow-lg animate-pulse'
+                : 'bg-green-600 hover:bg-green-700'
+            }`}
+            onClick={nextPlayer}
+          >
+            Next <SkipForward className="ml-1.5 h-4 w-4" />
+          </Button>
         </div>
       </div>
-      
-
-
     </div>
   );
 };
