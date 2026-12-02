@@ -129,11 +129,22 @@ export const GameScreen3: React.FC = () => {
     isBust ||
     (turnLimitReached && !isBust && !activeMatch.isFinished);
 
-  // Allow physical keyboard input for per-turn mode
+  // Physical keyboard: digits/Backspace while entering; Enter submits, then Next Player
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore input if turn is locked or match finished
-      if (isInputDisabled || activeMatch.isFinished) return;
+      if (activeMatch.isFinished || isBotTurn) return;
+
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (!isInputDisabled) {
+          handleEnter();
+        } else if (turnLimitReached || isBust) {
+          nextPlayer();
+        }
+        return;
+      }
+
+      if (isInputDisabled) return;
 
       if (e.key >= '0' && e.key <= '9') {
         e.preventDefault();
@@ -141,15 +152,20 @@ export const GameScreen3: React.FC = () => {
       } else if (e.key === 'Backspace') {
         e.preventDefault();
         handleBackspace();
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        handleEnter();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isInputDisabled, activeMatch.isFinished]);
+  }, [
+    isInputDisabled,
+    activeMatch.isFinished,
+    isBotTurn,
+    turnLimitReached,
+    isBust,
+    inputValue,
+    nextPlayer,
+  ]);
 
   if (winnerOnlyActive) {
     return (
