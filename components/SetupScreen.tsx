@@ -319,7 +319,6 @@ export const SetupScreen: React.FC = () => {
     <div className="max-w-md mx-auto p-6 space-y-6 pb-20">
       <div className="text-center space-y-2 relative">
         <h1 className="text-4xl font-bold text-green-800 dark:text-green-400 font-[Roboto_Slab]">DartCounter Pro</h1>
-        <p className="text-slate-500 dark:text-slate-400">Setup {isTournament ? 'Tournament' : 'Match'}</p>
       </div>
 
       {hasActiveSession && (
