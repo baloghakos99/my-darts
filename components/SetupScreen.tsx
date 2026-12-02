@@ -20,6 +20,7 @@ export const SetupScreen: React.FC = () => {
   const { userProfile } = useAuth();
   const {
     startMatch, createTournament, matchHistory, exportData,
+    activeSession,
     setupPlayers: matchPlayers, setSetupPlayers: setMatchPlayers,
     setupMode: mode, setSetupMode: setMode,
     setupCheckoutMode: checkoutMode, setSetupCheckoutMode: setCheckoutMode,
@@ -31,6 +32,8 @@ export const SetupScreen: React.FC = () => {
     setupCupPlayersPerGroup, setSetupCupPlayersPerGroup,
     setupCupAdvancingPerGroup, setSetupCupAdvancingPerGroup,
   } = useGame();
+
+  const hasActiveSession = activeSession?.status === 'active';
   
   const [isFriendsModalOpen, setIsFriendsModalOpen] = useState(false);
   const [friendProfiles, setFriendProfiles] = useState<any[]>([]);
@@ -71,6 +74,13 @@ export const SetupScreen: React.FC = () => {
       setMatchPlayers(currentPlayers => currentPlayers.filter(p => !p.isGuest));
     }
   }, [isTournament]);
+
+  // Session and tournament cannot run together
+  useEffect(() => {
+    if (hasActiveSession && isTournament) {
+      setIsTournament(false);
+    }
+  }, [hasActiveSession, isTournament, setIsTournament]);
 
   // Keep Vs Bot lobby as user + bot only; force X01 when enabled
   useEffect(() => {
@@ -218,6 +228,10 @@ export const SetupScreen: React.FC = () => {
   }, [showCupSeeding, cupSeedOrder, matchPlayers, matchHistory]);
 
   const handleStart = () => {
+    if (isTournament && hasActiveSession) {
+      window.alert('You are in an active session. Finish it in Statistics → Sessions before starting a tournament.');
+      return;
+    }
     if (isTournament) {
       if (tournamentFormat === 'cup' && !isCupConfigValid) {
         window.alert(
@@ -308,6 +322,18 @@ export const SetupScreen: React.FC = () => {
         <p className="text-slate-500 dark:text-slate-400">Setup {isTournament ? 'Tournament' : 'Match'}</p>
       </div>
 
+      {hasActiveSession && (
+        <div className="rounded-xl border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20 px-4 py-3 text-sm text-green-900 dark:text-green-200">
+          <p className="font-semibold">Session active</p>
+          <p className="mt-0.5 text-green-800/80 dark:text-green-300/80">
+            {(activeSession?.playerNames ?? []).join(', ')}
+          </p>
+          <p className="mt-1 text-xs text-green-700/70 dark:text-green-400/70">
+            Matches among these players are tagged to the session. Winner-only, bot, guest, and tournament matches are not.
+          </p>
+        </div>
+      )}
+
       {/* Type Toggle */}
       <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
           <button 
@@ -318,9 +344,13 @@ export const SetupScreen: React.FC = () => {
               Quick Match
           </button>
           <button 
-            className={`flex-1 py-2 text-sm font-bold rounded-md transition-all flex items-center justify-center gap-2 leading-tight ${isTournament ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-500 dark:text-slate-400'} ${vsBot ? 'opacity-40 cursor-not-allowed' : ''}`}
-            onClick={() => { if (!vsBot) setIsTournament(true); }}
-            disabled={vsBot}
+            className={`flex-1 py-2 text-sm font-bold rounded-md transition-all flex items-center justify-center gap-2 leading-tight ${isTournament ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-500 dark:text-slate-400'} ${vsBot || hasActiveSession ? 'opacity-40 cursor-not-allowed' : ''}`}
+            onClick={() => {
+              if (vsBot || hasActiveSession) return;
+              setIsTournament(true);
+            }}
+            disabled={vsBot || hasActiveSession}
+            title={hasActiveSession ? 'Finish the active session first' : undefined}
           >
               <Medal size={14} /> Tournament
           </button>

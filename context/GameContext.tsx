@@ -1,9 +1,9 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid'; 
-import { GameMode, Hit, Match, MatchSummary, PlayerScore, Tournament, TournamentMatch, Turn, CheckoutMode, CricketMode, TournamentFormat, TournamentStage } from '../types'; // Make sure Turn in types.ts includes turnStartPlayers
+import { GameMode, Hit, Match, MatchSummary, PlayerScore, Tournament, TournamentMatch, Turn, CheckoutMode, CricketMode, TournamentFormat, TournamentStage, Session } from '../types'; // Make sure Turn in types.ts includes turnStartPlayers
 import { useAuth } from './AuthContext'; // Import useAuth
 import { calculateX01Remaining, checkX01Bust, processCricketHit, CRICKET_NUMBERS } from '../utils/scoring';
-import { isEligibleWinStreakMatch } from '../utils/winStreak';
+import { isEligibleWinStreakMatch, isGuestPlayerId } from '../utils/winStreak';
 import { generateBotVisitHit } from '../utils/botPlay';
 import {
   applyStandingOrderOverride,
@@ -30,6 +30,7 @@ import {
   getDocs,
   updateDoc,
   setDoc,
+  arrayUnion,
 } from 'firebase/firestore';
 
 interface GameContextType {
@@ -37,6 +38,8 @@ interface GameContextType {
   activeMatch: Match | null;
   activeTournament: Tournament | null;
   tournamentHistory: Tournament[];
+  activeSession: Session | null;
+  sessionHistory: Session[];
   
   startMatch: (
     players: any[],
@@ -66,6 +69,9 @@ interface GameContextType {
   startCupKnockoutStage: () => void;
   switchTournamentMatchWinner: (tournamentMatchId: string, newWinnerId: string) => void;
   quitTournament: () => void;
+
+  createSession: (players: { id: string; username?: string; email?: string }[]) => Promise<boolean>;
+  finishSession: (sessionId?: string) => Promise<void>;
   
   addHit: (hit: Hit) => void;
   undoLastHit: () => void;
@@ -122,6 +128,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   // --- State ---
   const [matchHistory, setMatchHistory] = useState<MatchSummary[]>([]);
   const [tournamentHistory, setTournamentHistory] = useState<Tournament[]>([]);
+  const [sessionHistory, setSessionHistory] = useState<Session[]>([]);
 
   // Active game state remains Local (for performance/latency) until finished
   const [activeMatch, setActiveMatch] = useState<Match | null>(() => {
@@ -144,6 +151,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
   const [activeTournamentId, setActiveTournamentId] = useState<string | null>(null);
   const [activeTournament, setActiveTournament] = useState<Tournament | null>(null);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [activeSession, setActiveSession] = useState<Session | null>(null);
 
   const [matchPlayerProfiles, setMatchPlayerProfiles] = useState<any[]>([]);
 
@@ -234,6 +243,24 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     return () => unsubscribe();
   }, []);
 
+  // Sync Session History
+  useEffect(() => {
+    const q = query(collection(db, 'sessions'), orderBy('dateCreated', 'desc'));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const sList: Session[] = [];
+      snapshot.forEach((docSnap) => {
+        sList.push({ ...docSnap.data(), id: docSnap.id } as Session);
+      });
+      setSessionHistory(sList);
+    }, (err) => {
+      console.error('Sessions snapshot error:', err);
+      if (err && err.code === 'permission-denied') {
+        setSessionHistory([]);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
   // --- Local Persistence for Active Games ---
   useEffect(() => {
     if (activeMatch) localStorage.setItem('darts_active_match', JSON.stringify(activeMatch));
@@ -319,9 +346,102 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     else localStorage.removeItem('darts_active_tournament_id');
   }, [activeTournamentId]);
 
+  // Load active session id (mirrors tournament pattern)
+  useEffect(() => {
+    const loadActiveSessionId = async () => {
+      if (!user) {
+        setActiveSessionId(null);
+        localStorage.removeItem('darts_active_session_id');
+        return;
+      }
+
+      const savedId = localStorage.getItem('darts_active_session_id');
+      if (savedId) {
+        const docSnap = await getDoc(doc(db, 'sessions', savedId));
+        if (
+          docSnap.exists() &&
+          docSnap.data()?.playerIds?.includes(user.uid) &&
+          docSnap.data()?.status === 'active'
+        ) {
+          setActiveSessionId(savedId);
+          return;
+        }
+        localStorage.removeItem('darts_active_session_id');
+      }
+
+      const q = query(
+        collection(db, 'sessions'),
+        where('playerIds', 'array-contains', user.uid),
+        where('status', '==', 'active')
+      );
+      const querySnapshot = await getDocs(q);
+      if (!querySnapshot.empty) {
+        const sessions = querySnapshot.docs.map((d) => ({
+          id: d.id,
+          dateCreated: d.data().dateCreated as string,
+        }));
+        sessions.sort(
+          (a, b) => new Date(b.dateCreated).getTime() - new Date(a.dateCreated).getTime()
+        );
+        setActiveSessionId(sessions[0].id);
+        localStorage.setItem('darts_active_session_id', sessions[0].id);
+      } else {
+        setActiveSessionId(null);
+        localStorage.removeItem('darts_active_session_id');
+      }
+    };
+
+    loadActiveSessionId();
+  }, [user]);
+
+  useEffect(() => {
+    if (activeSessionId) {
+      const unsubscribe = onSnapshot(doc(db, 'sessions', activeSessionId), (docSnap) => {
+        if (docSnap.exists()) {
+          const session = { id: docSnap.id, ...docSnap.data() } as Session;
+          setActiveSession(session);
+          if (session.status !== 'active') {
+            setActiveSessionId(null);
+          }
+        } else {
+          setActiveSession(null);
+          setActiveSessionId(null);
+        }
+      }, (err) => {
+        console.error('Active session snapshot error:', err);
+        setActiveSession(null);
+        setActiveSessionId(null);
+      });
+      return () => unsubscribe();
+    }
+    setActiveSession(null);
+  }, [activeSessionId]);
+
+  useEffect(() => {
+    if (activeSessionId) localStorage.setItem('darts_active_session_id', activeSessionId);
+    else localStorage.removeItem('darts_active_session_id');
+  }, [activeSessionId]);
+
   // --- Actions ---
 
   // --- Game Logic (Matches) ---
+
+  const resolveSessionIdForMatch = (
+    players: any[],
+    winnerOnly: boolean,
+    botOptions?: { isBotMatch: boolean; botAvgMin: number; botAvgMax: number }
+  ): string | undefined => {
+    if (!activeSession || activeSession.status !== 'active') return undefined;
+    if (winnerOnly) return undefined;
+    if (botOptions?.isBotMatch) return undefined;
+
+    const playerIds = players.map((p) => p.id as string);
+    if (playerIds.some((id) => isGuestPlayerId(id) || isBotPlayerId(id))) return undefined;
+    if (playerIds.length < 2) return undefined;
+    if (!playerIds.every((id) => activeSession.playerIds.includes(id))) return undefined;
+
+    return activeSession.id;
+  };
 
   const startMatch = (
     players: any[],
@@ -342,6 +462,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       cricketMarks: {},
       initialScore: initialScore,
     }));
+
+    const sessionId = resolveSessionIdForMatch(players, winnerOnly, botOptions);
 
     const newMatch: Match = {
       id: generateId(),
@@ -364,6 +486,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
             botAvgMax: botOptions.botAvgMax,
           }
         : {}),
+      ...(sessionId ? { sessionId } : {}),
     };
 
     setActiveMatch(newMatch);
@@ -470,6 +593,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     cupConfig?: { groupCount: number; playersPerGroup: number; advancingPerGroup: number },
     winnerOnly?: boolean
   ) => {
+    if (activeSession?.status === 'active') {
+      window.alert('You are in an active session. Finish the session before starting a tournament.');
+      return;
+    }
+
     const playerIds = players.map((p) => p.id);
     const participants = players.map((p) => ({ id: p.id, name: p.username || p.email }));
 
@@ -1058,6 +1186,114 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     }
   };
 
+  // --- Sessions ---
+
+  const createSession = async (
+    players: { id: string; username?: string; email?: string }[]
+  ): Promise<boolean> => {
+    if (!user) {
+      window.alert('You must be signed in to create a session.');
+      return false;
+    }
+    if (activeTournament?.status === 'active') {
+      window.alert('Finish or leave the active tournament before creating a session.');
+      return false;
+    }
+    if (activeSession?.status === 'active') {
+      window.alert('You are already in an active session.');
+      return false;
+    }
+
+    const uniquePlayers = Array.from(
+      new Map(players.map((p) => [p.id, p])).values()
+    ).filter((p) => p.id && !isGuestPlayerId(p.id) && !isBotPlayerId(p.id));
+
+    if (uniquePlayers.length < 2 || uniquePlayers.length > 10) {
+      window.alert('A session needs between 2 and 10 players.');
+      return false;
+    }
+    if (!uniquePlayers.some((p) => p.id === user.uid)) {
+      window.alert('You must be part of the session you create.');
+      return false;
+    }
+
+    // Enforce one active session per player
+    try {
+      for (const p of uniquePlayers) {
+        const q = query(
+          collection(db, 'sessions'),
+          where('playerIds', 'array-contains', p.id),
+          where('status', '==', 'active')
+        );
+        const snap = await getDocs(q);
+        if (!snap.empty) {
+          const name = p.username || p.email || p.id;
+          window.alert(`${name} is already in an active session.`);
+          return false;
+        }
+      }
+    } catch (e) {
+      console.error('Error checking active sessions:', e);
+      window.alert('Could not verify active sessions. Try again.');
+      return false;
+    }
+
+    const newSession: Session = {
+      id: generateId(),
+      createdBy: user.uid,
+      status: 'active',
+      playerIds: uniquePlayers.map((p) => p.id),
+      playerNames: uniquePlayers.map((p) => p.username || p.email || 'Unknown'),
+      matchIds: [],
+      dateCreated: new Date().toISOString(),
+    };
+
+    try {
+      await setDoc(doc(db, 'sessions', newSession.id), newSession);
+      setActiveSession(newSession);
+      setActiveSessionId(newSession.id);
+      return true;
+    } catch (e) {
+      console.error('Error creating session:', e);
+      window.alert('Failed to create session.');
+      return false;
+    }
+  };
+
+  const finishSession = async (sessionId?: string) => {
+    if (!user) return;
+    const id = sessionId ?? activeSession?.id ?? activeSessionId;
+    if (!id) return;
+
+    const session =
+      (activeSession?.id === id ? activeSession : null) ||
+      sessionHistory.find((s) => s.id === id) ||
+      null;
+
+    if (session && session.createdBy !== user.uid) {
+      window.alert('Only the session creator can finish it.');
+      return;
+    }
+
+    if (!window.confirm('Finish this session? New matches will no longer be tagged.')) {
+      return;
+    }
+
+    try {
+      await updateDoc(doc(db, 'sessions', id), {
+        status: 'finished',
+        dateFinished: new Date().toISOString(),
+      });
+      if (activeSessionId === id) {
+        setActiveSessionId(null);
+        setActiveSession(null);
+      }
+    } catch (e) {
+      console.error('Error finishing session:', e);
+      window.alert('Failed to finish session.');
+    }
+  };
+
   const quitGame = () => {
     if (window.confirm('Are you sure you want to quit this match? It will not be saved.')) {
         setActiveMatch(null);
@@ -1517,6 +1753,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
           ...(activeMatch.cricketMode != null && { cricketMode: activeMatch.cricketMode }),
           ...(activeMatch.tournamentId != null && { tournamentId: activeMatch.tournamentId }),
           ...(activeMatch.tournamentMatchId != null && { tournamentMatchId: activeMatch.tournamentMatchId }),
+          ...(activeMatch.sessionId != null && { sessionId: activeMatch.sessionId }),
           ...(activeMatch.isBotMatch
             ? {
                 isBotMatch: true,
@@ -1539,7 +1776,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
         console.log(summary)
 
-        await addDoc(collection(db, 'matches'), summary);
+        const matchDocRef = await addDoc(collection(db, 'matches'), summary);
+
+        if (activeMatch.sessionId) {
+          try {
+            await updateDoc(doc(db, 'sessions', activeMatch.sessionId), {
+              matchIds: arrayUnion(matchDocRef.id),
+            });
+          } catch (sessionErr) {
+            console.error('Error linking match to session:', sessionErr);
+          }
+        }
     } catch (e) {
         console.error("Error saving match:", e);
     }
@@ -1671,6 +1918,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     return JSON.stringify({
         matchHistory, // Keep match history for export
         tournamentHistory, // Keep tournament history for export
+        sessionHistory,
         activeMatch, // Active match is still local state
         // activeTournament is now fetched from DB, so no need to export it from local state
     });
@@ -1679,7 +1927,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   return (
     <GameContext.Provider value={{ 
         activeMatch, activeTournament, tournamentHistory,
-        startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, saveStandingOrderOverride, generateTiebreakerMatches, startCupKnockoutStage, switchTournamentMatchWinner, quitTournament, restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
+        activeSession, sessionHistory,
+        startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, saveStandingOrderOverride, generateTiebreakerMatches, startCupKnockoutStage, switchTournamentMatchWinner, quitTournament,
+        createSession, finishSession,
+        restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,
         addHit, undoLastHit, selectWinnerOnly, nextPlayer, playBotTurn, matchHistory, endMatch, resumeMatch, 
         exportData, matchPlayerProfiles,
         setupPlayers, setSetupPlayers,

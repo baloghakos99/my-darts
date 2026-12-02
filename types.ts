@@ -92,6 +92,9 @@ export interface Match {
   // Tournament context (optional)
   tournamentId?: string;
   tournamentMatchId?: string;
+
+  // Session context (optional) — freeform grouping of matches among fixed players
+  sessionId?: string;
 }
 
 export interface MatchSummary {
@@ -102,6 +105,8 @@ export interface MatchSummary {
   // Tournament linkage (optional)
   tournamentId?: string;
   tournamentMatchId?: string;
+  // Session linkage (optional)
+  sessionId?: string;
   playerIds: string[];    // IDs of participants
   winnerId: string;       // ID of winner
   playerNames: string[];  // Display names
@@ -112,6 +117,25 @@ export interface MatchSummary {
   isBotMatch?: boolean;
   botAvgMin?: number;
   botAvgMax?: number;
+}
+
+// --- Session Types ---
+
+export type SessionStatus = 'active' | 'finished';
+
+/**
+ * Informal play session among a fixed roster of friends.
+ * While active, eligible freeform matches among session players are tagged with sessionId.
+ */
+export interface Session {
+  id: string;
+  createdBy: string;
+  status: SessionStatus;
+  playerIds: string[];
+  playerNames: string[];
+  matchIds?: string[];
+  dateCreated: string;
+  dateFinished?: string;
 }
 
 /** Avg band + realistic checkout success rate (when on a finish) + skill label + display name. */
