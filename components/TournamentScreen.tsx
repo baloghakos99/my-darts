@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useGame } from '../context/GameContext';
-import { GameMode, MatchSummary, Turn, TournamentFormat, TournamentStage } from '../types';
+import { GameMode, MatchSummary, TournamentFormat, TournamentStage } from '../types';
 import { Button } from './Button';
 import { Trophy, Play, CheckCircle2, Calendar, Trash2, Crown, ArrowLeftRight, GripVertical } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
@@ -15,41 +15,16 @@ import {
   findAdvancementCircularTies,
   findPodiumCircularTies,
 } from '../utils/leagueStandings';
-
-const getTurnScore = (turn: Turn) =>
-  turn.hits.reduce((sum, hit) => sum + hit.value * hit.multiplier, 0);
+import { computeX01TurnAverages } from '../utils/x01Averages';
 
 const computeX01TurnAveragesForSummary = (summary: MatchSummary, playerId: string) => {
   if (!summary.history || summary.mode === GameMode.CRICKET) {
     return { avg9: null as number | null, avg12: null as number | null };
   }
 
-  const turnsNewestFirst = summary.history.filter(t => t.playerId === playerId);
-  if (!turnsNewestFirst.length) {
-    return { avg9: null, avg12: null };
-  }
-
-  const turnsOldestFirst = [...turnsNewestFirst].reverse();
-  // Bust visits count as 0 (including busted high scores like 180 from 150)
-  const effectiveScores = turnsOldestFirst.map(turn =>
-    turn.isBust ? 0 : getTurnScore(turn)
-  );
-
-  const scores9 = effectiveScores.slice(0, Math.min(effectiveScores.length, 3));
-  const avg9 =
-    scores9.length > 0
-      ? scores9.reduce((sum, s) => sum + s, 0) / scores9.length
-      : null;
-
-  const scores12 = effectiveScores.slice(
-    0,
-    Math.min(effectiveScores.length, 4)
-  );
-  const avg12 =
-    scores12.length > 0
-      ? scores12.reduce((sum, s) => sum + s, 0) / scores12.length
-      : null;
-
+  // MatchSummary has no checkoutMode; rely on stored isBust + Any (below-zero) checks.
+  const turnsNewestFirst = summary.history.filter((t) => t.playerId === playerId);
+  const { avg9, avg12 } = computeX01TurnAverages(turnsNewestFirst, 'Any');
   return { avg9, avg12 };
 };
 

@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid'; 
 import { GameMode, Hit, Match, MatchSummary, PlayerScore, Tournament, TournamentMatch, Turn, CheckoutMode, CricketMode, TournamentFormat, TournamentStage, Session } from '../types'; // Make sure Turn in types.ts includes turnStartPlayers
 import { useAuth } from './AuthContext'; // Import useAuth
-import { calculateX01Remaining, checkX01Bust, processCricketHit, CRICKET_NUMBERS } from '../utils/scoring';
+import { checkX01Bust } from '../utils/scoring';
 import { isEligibleWinStreakMatch, isGuestPlayerId } from '../utils/winStreak';
 import { generateBotVisitHit } from '../utils/botPlay';
 import {
@@ -12,6 +12,9 @@ import {
   compareRecordOnly,
   findAdvancementCircularTies,
 } from '../utils/leagueStandings';
+import { calculateTurnResult } from '../utils/turnResult';
+import { computeX01TurnAverages, getTurnScore } from '../utils/x01Averages';
+import { generateNextKnockoutRoundIfNeeded } from '../utils/knockoutBracket';
 import { isBotPlayerId } from '../types';
 
 // Firebase Imports
@@ -1045,29 +1048,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
                   summary.history?.filter((t) => t.playerId === pid) ?? [];
                 if (!turnsNewestFirst.length) return;
 
-                // Reuse the same per-match averaging logic as global stats
-                const turnsOldestFirst = [...turnsNewestFirst].reverse();
-                const effectiveScores = turnsOldestFirst.map((turn) =>
-                  turn.isBust ? 0 : getTurnScore(turn)
+                const { avg9, avg12 } = computeX01TurnAverages(
+                  turnsNewestFirst,
+                  activeTournament.checkoutMode ?? 'Any'
                 );
-
-                const scores9 = effectiveScores.slice(
-                  0,
-                  Math.min(effectiveScores.length, 3)
-                );
-                const avg9 =
-                  scores9.length > 0
-                    ? scores9.reduce((sum, s) => sum + s, 0) / scores9.length
-                    : null;
-
-                const scores12 = effectiveScores.slice(
-                  0,
-                  Math.min(effectiveScores.length, 4)
-                );
-                const avg12 =
-                  scores12.length > 0
-                    ? scores12.reduce((sum, s) => sum + s, 0) / scores12.length
-                    : null;
 
                 if (avg9 != null) {
                   sum9 += avg9;
@@ -1309,119 +1293,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     }
   };
 
-  // --- Game State Calculators ---
-
-  const calculateTurnResult = (
-    startPlayers: PlayerScore[], 
-    hits: Hit[], 
-    mode: GameMode, 
-    turnIndex: number,
-    checkoutMode: CheckoutMode = 'Any',
-    cricketMode: CricketMode = 'Standard'
-  ): { updatedPlayers: PlayerScore[], winnerId: string | null, bust: boolean } => {
-    
-    let tempPlayers: PlayerScore[] = JSON.parse(JSON.stringify(startPlayers));
-    let bust = false;
-    let winnerId: string | null = null;
-    const currentPlayer = tempPlayers[turnIndex];
-    const isCricket = mode === GameMode.CRICKET;
-
-
-    if (isCricket) {
-        hits.forEach(hit => {
-            // In Standard cricket, we only mark numbers, no points are scored.
-            // In Cut-Throat, we mark numbers AND add points to opponents.
-            // The processCricketHit function handles both, but we can prevent scoring by passing 'Standard'
-            // and then handling points separately if it's Cut-Throat.
-            tempPlayers = processCricketHit(tempPlayers, currentPlayer.playerId, hit, cricketMode);
-        });
-        const p = tempPlayers[turnIndex];
-        const allClosed = CRICKET_NUMBERS.every(num => (p.cricketMarks[num] || 0) >= 3);
-        if (allClosed) {
-            const opponents = tempPlayers.filter(pl => pl.playerId !== p.playerId);
-            if (cricketMode === 'Standard') {
-                const highestOpponentScore = opponents.reduce((max, pl) => Math.max(max, pl.currentScore), 0);
-                // In standard cricket, you win if you close all numbers and your score is >= opponents.
-                // Since we are enforcing no points, this simplifies to just closing out.
-                // The check is kept for legacy matches but new games will have all scores as 0.
-                if (p.currentScore >= highestOpponentScore) winnerId = p.playerId; 
-            } else {
-                if (opponents.length === 0) {
-                    winnerId = p.playerId;
-                } else {
-                    const lowestOpponentScore = opponents.reduce((min, pl) => Math.min(min, pl.currentScore), Number.MAX_SAFE_INTEGER);
-                    if (p.currentScore <= lowestOpponentScore) winnerId = p.playerId;
-                }
-            }
-        }
-        // Enforce zero points for Standard Cricket mode after all calculations.
-        if (cricketMode === 'Standard') {
-            tempPlayers.forEach(p => {
-                p.currentScore = 0;
-            });
-        }
-    } else {
-        const startScore = currentPlayer?.currentScore;
-        bust = checkX01Bust(startScore, hits, checkoutMode);
-        if (!bust) {
-            const totalTurnScore = hits.reduce((acc, h) => acc + (h.value * h.multiplier), 0);
-            tempPlayers[turnIndex].currentScore -= totalTurnScore;
-            if (tempPlayers[turnIndex].currentScore === 0) winnerId = currentPlayer.playerId;
-        }
-    }
-    return { updatedPlayers: tempPlayers, winnerId, bust };
-  };
-
-  const getTurnScore = (turn: Turn) =>
-    turn.hits.reduce((sum, hit) => sum + hit.value * hit.multiplier, 0);
-
-  const computeX01TurnAverages = (
-    turnsNewestFirst: Turn[],
-    checkoutMode: CheckoutMode = 'Any'
-  ) => {
-    if (!turnsNewestFirst.length) {
-      return {
-        avg9: null as number | null,
-        avg12: null as number | null,
-        highestThrow: 0,
-        highestCheckout: null as number | null,
-      };
-    }
-
-    const turnsOldestFirst = [...turnsNewestFirst].reverse();
-
-    // Bust visits count as 0 for averages / highest throw (e.g. 180 from 150).
-    const effectiveScores = turnsOldestFirst.map((turn) => {
-      const bust =
-        !!turn.isBust ||
-        checkX01Bust(turn.startScore, turn.hits ?? [], checkoutMode);
-      return bust ? 0 : getTurnScore(turn);
-    });
-
-    const highestThrow =
-      effectiveScores.length > 0 ? Math.max(...effectiveScores) : 0;
-
-    const scores9 = effectiveScores.slice(0, Math.min(effectiveScores.length, 3));
-    const avg9 =
-      scores9.length > 0
-        ? scores9.reduce((sum, s) => sum + s, 0) / scores9.length
-        : null;
-
-    const scores12 = effectiveScores.slice(
-      0,
-      Math.min(effectiveScores.length, 4)
-    );
-    const avg12 =
-      scores12.length > 0
-        ? scores12.reduce((sum, s) => sum + s, 0) / scores12.length
-        : null;
-
-    const highestCheckout =
-      turnsNewestFirst.length > 0 ? getTurnScore(turnsNewestFirst[0]) : null;
-
-    return { avg9, avg12, highestThrow, highestCheckout };
-  };
-
   const addHit = (hit: Hit) => {
     if (!activeMatch || activeMatch.isFinished) return;
     if (activeMatch.currentTurnHits.length >= 3) return;
@@ -1602,93 +1473,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         currentTurnHits: [],
       };
     });
-  };
-
-  const generateNextKnockoutRoundIfNeeded = (
-    currentMatches: TournamentMatch[],
-    tournament: Tournament
-  ): TournamentMatch[] => {
-    const format: TournamentFormat = tournament.format ?? 'league';
-    if (format !== 'cup') return currentMatches;
-
-    const knockoutMatches = currentMatches.filter(
-      (m) => m.stage === 'knockout' || m.stage === 'final'
-    );
-    if (knockoutMatches.length === 0) return currentMatches;
-
-    const existingRounds = knockoutMatches
-      .map((m) => m.round ?? 1)
-      .filter((r) => r != null);
-    const currentMaxRound = existingRounds.length
-      ? Math.max(...existingRounds)
-      : 1;
-
-    const currentRoundMatches = knockoutMatches.filter(
-      (m) => (m.round ?? 1) === currentMaxRound
-    );
-
-    // If any match in the current round is unfinished, do nothing.
-    if (currentRoundMatches.some((m) => m.status !== 'finished')) {
-      return currentMatches;
-    }
-
-    const nextRound = currentMaxRound + 1;
-
-    // If there are already matches for the next round, don't generate again.
-    const hasNextRound = knockoutMatches.some(
-      (m) =>
-        (m.round ?? 1) === nextRound &&
-        (m.stage === 'knockout' || m.stage === 'final')
-    );
-    if (hasNextRound) return currentMatches;
-
-    const winners: string[] = [];
-    const losers: string[] = [];
-
-    currentRoundMatches.forEach((m) => {
-      if (!m.winnerId) return;
-      winners.push(m.winnerId);
-      const loserId =
-        m.player1Id === m.winnerId ? m.player2Id : m.player1Id;
-      losers.push(loserId);
-    });
-
-    if (winners.length < 2) {
-      // No further rounds needed (this was the final)
-      return currentMatches;
-    }
-
-    const nextRoundMatches: TournamentMatch[] = [];
-    const isNextRoundFinal = winners.length === 2;
-    const half = winners.length / 2;
-
-    for (let i = 0; i < half; i++) {
-      nextRoundMatches.push({
-        id: generateId(),
-        player1Id: winners[i],
-        player2Id: winners[winners.length - 1 - i],
-        status: 'pending',
-        winnerId: null,
-        stage: isNextRoundFinal ? 'final' : 'knockout',
-        round: nextRound,
-      });
-    }
-
-    // If we're moving from semifinals (4 remaining players) to final, create bronze match.
-    if (winners.length === 2 && losers.length === 2) {
-      nextRoundMatches.push({
-        id: generateId(),
-        player1Id: losers[0],
-        player2Id: losers[1],
-        status: 'pending',
-        winnerId: null,
-        stage: 'bronze',
-        round: nextRound,
-      });
-    }
-
-    if (nextRoundMatches.length === 0) return currentMatches;
-    return [...currentMatches, ...nextRoundMatches];
   };
 
   const endMatch = async (rematch = false) => {
@@ -1889,7 +1673,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
             return m;
         });
 
-        updatedMatches = generateNextKnockoutRoundIfNeeded(updatedMatches, activeTournament);
+        updatedMatches = generateNextKnockoutRoundIfNeeded(
+          updatedMatches,
+          activeTournament,
+          generateId
+        );
 
         const isTournamentFinished = updatedMatches.every(m => m.status === 'finished');
 
