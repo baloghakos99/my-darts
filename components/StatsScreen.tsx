@@ -3081,7 +3081,31 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
         return bPct - aPct || b.wins - a.wins || b.played - a.played;
       });
 
-    const renderX01StatsTable = (stats: PlayerSessionStats[]) => (
+    const bestStatClass =
+      'text-green-600 dark:text-green-400 font-semibold';
+    const normalStatClass = 'text-slate-700 dark:text-slate-200';
+
+    const maxOrNull = (values: number[]) =>
+      values.length > 0 ? Math.max(...values) : null;
+
+    const renderX01StatsTable = (stats: PlayerSessionStats[]) => {
+      const sorted = sortPlayerStats(stats);
+      const maxWins = maxOrNull(sorted.map((p) => p.wins).filter((v) => v > 0));
+      const maxWinPct = maxOrNull(
+        sorted
+          .filter((p) => p.played > 0)
+          .map((p) => (p.wins / p.played) * 100)
+      );
+      const maxAvg12 = maxOrNull(
+        sorted
+          .filter((p) => p.avg12Count > 0)
+          .map((p) => p.avg12Sum / p.avg12Count)
+      );
+      const maxCheckout = maxOrNull(
+        sorted.map((p) => p.highestCheckout).filter((v) => v > 0)
+      );
+
+      return (
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -3096,8 +3120,9 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
             </tr>
           </thead>
           <tbody>
-            {sortPlayerStats(stats).map((p) => {
+            {sorted.map((p) => {
               const winPct = p.played > 0 ? (p.wins / p.played) * 100 : null;
+              const avg12 = p.avg12Count > 0 ? p.avg12Sum / p.avg12Count : null;
               const isH2hFiltered = sessionH2hFilterPlayerId === p.playerId;
               return (
                 <tr
@@ -3133,22 +3158,50 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                       )}
                     </button>
                   </td>
-                  <td className="py-2.5 px-2 text-right font-mono text-slate-700 dark:text-slate-200">
+                  <td className={`py-2.5 px-2 text-right font-mono tabular-nums ${normalStatClass}`}>
                     {p.played}
                   </td>
-                  <td className="py-2.5 px-2 text-right font-mono text-green-600 dark:text-green-400">
+                  <td
+                    className={`py-2.5 px-2 text-right font-mono tabular-nums ${
+                      maxWins != null && p.wins === maxWins
+                        ? bestStatClass
+                        : normalStatClass
+                    }`}
+                  >
                     {p.wins}
                   </td>
-                  <td className="py-2.5 px-2 text-right font-mono text-red-500">
+                  <td className="py-2.5 px-2 text-right font-mono tabular-nums text-red-500">
                     {p.losses}
                   </td>
-                  <td className="py-2.5 px-2 text-right font-mono text-slate-700 dark:text-slate-200">
+                  <td
+                    className={`py-2.5 px-2 text-right font-mono tabular-nums ${
+                      winPct != null &&
+                      maxWinPct != null &&
+                      Math.abs(winPct - maxWinPct) < 0.05
+                        ? bestStatClass
+                        : normalStatClass
+                    }`}
+                  >
                     {winPct != null ? `${winPct.toFixed(0)}%` : '—'}
                   </td>
-                  <td className="py-2.5 px-2 text-right font-mono text-slate-700 dark:text-slate-200">
-                    {p.avg12Count ? (p.avg12Sum / p.avg12Count).toFixed(1) : '—'}
+                  <td
+                    className={`py-2.5 px-2 text-right font-mono tabular-nums ${
+                      avg12 != null &&
+                      maxAvg12 != null &&
+                      Math.abs(avg12 - maxAvg12) < 0.05
+                        ? bestStatClass
+                        : normalStatClass
+                    }`}
+                  >
+                    {avg12 != null ? avg12.toFixed(1) : '—'}
                   </td>
-                  <td className="py-2.5 pl-2 text-right font-mono text-slate-700 dark:text-slate-200">
+                  <td
+                    className={`py-2.5 pl-2 text-right font-mono tabular-nums ${
+                      maxCheckout != null && p.highestCheckout === maxCheckout
+                        ? bestStatClass
+                        : normalStatClass
+                    }`}
+                  >
                     {p.highestCheckout || '—'}
                   </td>
                 </tr>
@@ -3157,9 +3210,19 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
           </tbody>
         </table>
       </div>
-    );
+      );
+    };
 
-    const renderCricketStatsTable = (stats: PlayerSessionStats[]) => (
+    const renderCricketStatsTable = (stats: PlayerSessionStats[]) => {
+      const sorted = sortPlayerStats(stats);
+      const maxWins = maxOrNull(sorted.map((p) => p.wins).filter((v) => v > 0));
+      const maxWinPct = maxOrNull(
+        sorted
+          .filter((p) => p.played > 0)
+          .map((p) => (p.wins / p.played) * 100)
+      );
+
+      return (
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -3172,7 +3235,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
             </tr>
           </thead>
           <tbody>
-            {sortPlayerStats(stats).map((p) => {
+            {sorted.map((p) => {
               const winPct = p.played > 0 ? (p.wins / p.played) * 100 : null;
               return (
                 <tr
@@ -3187,16 +3250,30 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                       </span>
                     )}
                   </td>
-                  <td className="py-2.5 px-2 text-right font-mono text-slate-700 dark:text-slate-200">
+                  <td className={`py-2.5 px-2 text-right font-mono tabular-nums ${normalStatClass}`}>
                     {p.played}
                   </td>
-                  <td className="py-2.5 px-2 text-right font-mono text-green-600 dark:text-green-400">
+                  <td
+                    className={`py-2.5 px-2 text-right font-mono tabular-nums ${
+                      maxWins != null && p.wins === maxWins
+                        ? bestStatClass
+                        : normalStatClass
+                    }`}
+                  >
                     {p.wins}
                   </td>
-                  <td className="py-2.5 px-2 text-right font-mono text-red-500">
+                  <td className="py-2.5 px-2 text-right font-mono tabular-nums text-red-500">
                     {p.losses}
                   </td>
-                  <td className="py-2.5 pl-2 text-right font-mono text-slate-700 dark:text-slate-200">
+                  <td
+                    className={`py-2.5 pl-2 text-right font-mono tabular-nums ${
+                      winPct != null &&
+                      maxWinPct != null &&
+                      Math.abs(winPct - maxWinPct) < 0.05
+                        ? bestStatClass
+                        : normalStatClass
+                    }`}
+                  >
                     {winPct != null ? `${winPct.toFixed(0)}%` : '—'}
                   </td>
                 </tr>
@@ -3205,7 +3282,8 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
           </tbody>
         </table>
       </div>
-    );
+      );
+    };
 
     const pairRows: {
       aId: string;
