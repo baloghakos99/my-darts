@@ -188,11 +188,8 @@ export const GameScreenCricket: React.FC = () => {
                       (p) => (p.cricketMarks?.[num] || 0) >= 3
                     );
                     return (
-                      <td
-                        key={num}
-                        className={`p-1 ${isNumberClosed ? 'bg-slate-100 dark:bg-slate-800/80' : ''}`}
-                      >
-                        <div className="flex items-center justify-center gap-0.5">
+                      <td key={num} className="p-1">
+                        <div className="relative flex items-center justify-center gap-0.5">
                           {Array.from({ length: 3 }).map((_, i) => (
                             <div
                               key={i}
@@ -203,6 +200,12 @@ export const GameScreenCricket: React.FC = () => {
                               }`}
                             />
                           ))}
+                          {isNumberClosed && (
+                            <span
+                              aria-hidden
+                              className="pointer-events-none absolute left-1/2 top-1/2 h-[2px] w-[130%] -translate-x-1/2 -translate-y-1/2 rotate-[-28deg] rounded-full bg-orange-500"
+                            />
+                          )}
                         </div>
                       </td>
                     );
