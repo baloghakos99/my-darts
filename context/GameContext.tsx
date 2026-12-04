@@ -596,11 +596,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     cupConfig?: { groupCount: number; playersPerGroup: number; advancingPerGroup: number },
     winnerOnly?: boolean
   ) => {
-    if (activeSession?.status === 'active') {
-      window.alert('You are in an active session. Finish the session before starting a tournament.');
-      return;
-    }
-
     const playerIds = players.map((p) => p.id);
     const participants = players.map((p) => ({ id: p.id, name: p.username || p.email }));
 
@@ -1185,10 +1180,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   ): Promise<boolean> => {
     if (!user) {
       window.alert('You must be signed in to create a session.');
-      return false;
-    }
-    if (activeTournament?.status === 'active') {
-      window.alert('Finish or leave the active tournament before creating a session.');
       return false;
     }
     if (activeSession?.status === 'active') {

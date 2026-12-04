@@ -75,13 +75,6 @@ export const SetupScreen: React.FC = () => {
     }
   }, [isTournament]);
 
-  // Session and tournament cannot run together
-  useEffect(() => {
-    if (hasActiveSession && isTournament) {
-      setIsTournament(false);
-    }
-  }, [hasActiveSession, isTournament, setIsTournament]);
-
   // Keep Vs Bot lobby as user + bot only; force X01 when enabled
   useEffect(() => {
     if (!vsBot || !userProfile) return;
@@ -228,10 +221,6 @@ export const SetupScreen: React.FC = () => {
   }, [showCupSeeding, cupSeedOrder, matchPlayers, matchHistory]);
 
   const handleStart = () => {
-    if (isTournament && hasActiveSession) {
-      window.alert('You are in an active session. Finish it in Statistics → Sessions before starting a tournament.');
-      return;
-    }
     if (isTournament) {
       if (tournamentFormat === 'cup' && !isCupConfigValid) {
         window.alert(
@@ -328,7 +317,7 @@ export const SetupScreen: React.FC = () => {
             {(activeSession?.playerNames ?? []).join(', ')}
           </p>
           <p className="mt-1 text-xs text-green-700/70 dark:text-green-400/70">
-            Matches among these players are tagged to the session. Winner-only, bot, guest, and tournament matches are not.
+            Matches among these players are tagged to the session, including tournament matches. Winner-only freeform, bot, and guest matches are not.
           </p>
         </div>
       )}
@@ -343,13 +332,12 @@ export const SetupScreen: React.FC = () => {
               Quick Match
           </button>
           <button 
-            className={`flex-1 py-2 text-sm font-bold rounded-md transition-all flex items-center justify-center gap-2 leading-tight ${isTournament ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-500 dark:text-slate-400'} ${vsBot || hasActiveSession ? 'opacity-40 cursor-not-allowed' : ''}`}
+            className={`flex-1 py-2 text-sm font-bold rounded-md transition-all flex items-center justify-center gap-2 leading-tight ${isTournament ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400' : 'text-slate-500 dark:text-slate-400'} ${vsBot ? 'opacity-40 cursor-not-allowed' : ''}`}
             onClick={() => {
-              if (vsBot || hasActiveSession) return;
+              if (vsBot) return;
               setIsTournament(true);
             }}
-            disabled={vsBot || hasActiveSession}
-            title={hasActiveSession ? 'Finish the active session first' : undefined}
+            disabled={vsBot}
           >
               <Medal size={14} /> Tournament
           </button>
