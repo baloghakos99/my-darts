@@ -206,13 +206,13 @@ const AuthGate: React.FC = () => {
   // If user is signed in but hasn't completed profile, show prompt
   if (!userProfile) return <UsernamePrompt />;
   // Temporary: block everyone except Kenobi during big refactor (avoids GameProvider DB listeners)
-  if (userProfile.username !== 'Kenobi') {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-50 text-xl font-medium">
-        kurvanagy refaktorálás van LOL
-      </div>
-    );
-  }
+  // if (userProfile.username !== 'Kenobi') {
+  //   return (
+  //     <div className="min-h-screen flex items-center justify-center bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-50 text-xl font-medium">
+  //       kurvanagy refaktorálás van LOL
+  //     </div>
+  //   );
+  // }
   return (
     <GameProvider setView={setView}>
       <AppContent view={view} setView={setView} />

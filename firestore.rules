@@ -10,11 +10,13 @@ service cloud.firestore {
       allow create: if request.auth != null && request.auth.uid == userId && isValidNewUser(request.resource);
       // Read allowed for authenticated users
       allow read: if request.auth != null;
-      // Updates: allow the owner to update full profile. Additionally, allow authenticated clients
-      // to add/remove their own uid to the recipient's arrays (incomingRequests/outgoingRequests/friends).
+      // Owner may update any fields.
+      // Others may only change friends by adding/removing their own entry (friend requests).
+      // Super admins may change friends on any user (admin force-friendships).
       allow update: if request.auth != null && (
         request.auth.uid == userId ||
-        isFriend(request.auth.uid, resource.data.friends)
+        (onlyFriendsChanged() && isSelfOnlyFriendsUpdate()) ||
+        (onlyFriendsChanged() && isSuperAdmin())
       );
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
@@ -57,9 +59,29 @@ service cloud.firestore {
     // -----------------
     // Helper functions
     // -----------------
-    function isFriend(uid, friendsList) {
-      // Checks if a user `uid` is in the `friendsList` array of objects by checking the `userId` property.
-      return uid in (friendsList.map(f, f.userId));
+    function friendsList(data) {
+      return data.keys().hasAny(['friends']) && data.friends is list ? data.friends : [];
+    }
+
+    function onlyFriendsChanged() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['friends']);
+    }
+
+    // Allows send/accept/decline/remove friend flows: at most one added and one removed
+    // friends entry, and both must belong to the authenticated user.
+    function isSelfOnlyFriendsUpdate() {
+      let before = friendsList(resource.data);
+      let after = friendsList(request.resource.data);
+      let added = after.removeAll(before);
+      let removed = before.removeAll(after);
+      return added.size() <= 1
+        && removed.size() <= 1
+        && (added.size() == 0 || added[0].userId == request.auth.uid)
+        && (removed.size() == 0 || removed[0].userId == request.auth.uid);
+    }
+
+    function isSuperAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isSuperAdmin', false) == true;
     }
 
     function isValidNewUser(resource) {
@@ -97,5 +119,5 @@ service cloud.firestore {
 
 // Notes:
 // - Paste these rules into Firebase Console → Firestore → Rules and press Publish.
+// - Or: firebase deploy --only firestore:rules
 // - For local iteration, use the Firebase Emulator Suite and place this file as `firestore.rules` in your project root.
-// - Adjust `allow update/delete` to enforce ownership (e.g. require `resource.data.ownerUid == request.auth.uid`) if you need stricter security.

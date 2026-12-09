@@ -241,8 +241,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const declineFriendRequest = async (fromUid: string) => {
     if (!user) throw new Error('Not authenticated');
 
-    const myFriendObject = { userId: fromUid, status: 'pending' };
-    const otherFriendObject = { userId: user.uid, status: 'requested' };
+    // Receiver has status 'requested'; sender has status 'pending'
+    const myFriendObject = { userId: fromUid, status: 'requested' };
+    const otherFriendObject = { userId: user.uid, status: 'pending' };
 
     const myRef = doc(db, 'users', user.uid);
     const otherRef = doc(db, 'users', fromUid);
