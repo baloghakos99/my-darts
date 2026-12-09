@@ -36,6 +36,41 @@ export interface Player {
   // Win streaks (1v1 X01 / winner-only; Cricket excluded)
   bestWinStreak?: number;
   currentWinStreak?: number;
+
+  /**
+   * Aggregated wins/losses by calendar year → month → mode.
+   * Shape: { "2026": { "03": { x01: { w, l }, cricket?: { w, l } } } }
+   */
+  wlByMonth?: Record<
+    string,
+    Record<string, { x01?: { w: number; l: number }; cricket?: { w: number; l: number } }>
+  >;
+
+  /** Lean finished-tournament placements for Stats without loading all tournaments. */
+  tournamentResults?: Array<{
+    tournamentId: string;
+    date: string;
+    place: number;
+    tournamentAvg12?: number;
+    winnerOnly?: boolean;
+  }>;
+
+  /**
+   * All-time W/L vs each bot band, keyed by bot id (`bot_40_45`).
+   * Powers the Bots tab without scanning match history.
+   */
+  botStats?: Record<
+    string,
+    {
+      botId: string;
+      botName: string;
+      avgMin: number | null;
+      avgMax: number | null;
+      userWins: number;
+      botWins: number;
+      played: number;
+    }
+  >;
 }
 
 export interface Hit {
@@ -125,7 +160,7 @@ export type SessionStatus = 'active' | 'finished';
 
 /**
  * Informal play session among a fixed roster of friends.
- * While active, eligible freeform and tournament matches among session players are tagged with sessionId.
+ * While active, eligible freeform (incl. pub-counter) and tournament matches among session players are tagged with sessionId.
  */
 export interface Session {
   id: string;
@@ -136,6 +171,29 @@ export interface Session {
   matchIds?: string[];
   dateCreated: string;
   dateFinished?: string;
+  /**
+   * Aggregated per-player stats for the Stats → Sessions tab (no match reads needed).
+   */
+  playerStats?: Record<
+    string,
+    {
+      x01?: {
+        played: number;
+        wins: number;
+        losses: number;
+        avg12Sum?: number;
+        avg12Count?: number;
+        highestCheckout?: number;
+      };
+      cricket?: {
+        played: number;
+        wins: number;
+        losses: number;
+      };
+    }
+  >;
+  /** 1v1 X01 pair wins within this session, keyed by sorted uidA_uidB. */
+  pairH2h?: Record<string, { x01?: Record<string, number> }>;
 }
 
 /** Avg band + realistic checkout success rate (when on a finish) + skill label + display name. */

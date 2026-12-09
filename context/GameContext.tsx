@@ -4,7 +4,17 @@ import { GameMode, Hit, Match, MatchSummary, PlayerScore, Tournament, Tournament
 import { useAuth } from './AuthContext'; // Import useAuth
 import { checkX01Bust } from '../utils/scoring';
 import { isEligibleWinStreakMatch, isGuestPlayerId } from '../utils/winStreak';
+import {
+  isPersistedPlayerId,
+  wlIncrementPath,
+  wlModeFromMatch,
+  yearMonthFromDate,
+} from '../utils/wlByMonth';
+import { entryFromTournamentForPlayer } from '../utils/tournamentResults';
+import { incrementH2hForMatch } from '../utils/h2h';
+import { updateSessionAggregatesForMatch } from '../utils/sessionStats';
 import { generateBotVisitHit } from '../utils/botPlay';
+import { resolveBotFromMatch } from '../utils/botStats';
 import {
   applyStandingOrderOverride,
   assignCompetitionPlaces,
@@ -15,7 +25,7 @@ import {
 import { calculateTurnResult } from '../utils/turnResult';
 import { computeX01TurnAverages, getTurnScore } from '../utils/x01Averages';
 import { generateNextKnockoutRoundIfNeeded } from '../utils/knockoutBracket';
-import { isBotPlayerId } from '../types';
+import { getBotAvgBand, isBotPlayerId } from '../types';
 
 // Firebase Imports
 import { db } from '../firebase';
@@ -34,6 +44,7 @@ import {
   updateDoc,
   setDoc,
   arrayUnion,
+  increment,
 } from 'firebase/firestore';
 
 /** Caps for scoped history fetches — avoids reading entire collections. */
@@ -274,21 +285,28 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         tasks.push(
           (async () => {
             try {
+              // array-contains only (auto-indexed); sort + limit on client to avoid
+              // requiring a composite index that may not be deployed yet.
               const q = query(
                 collection(db, 'sessions'),
-                where('playerIds', 'array-contains', user.uid),
-                orderBy('dateCreated', 'desc'),
-                limit(SESSION_HISTORY_LIMIT)
+                where('playerIds', 'array-contains', user.uid)
               );
               const snap = await getDocs(q);
-              const list: Session[] = snap.docs.map(
-                (d) => ({ ...d.data(), id: d.id } as Session)
-              );
+              const list: Session[] = snap.docs
+                .map((d) => ({ ...d.data(), id: d.id } as Session))
+                .sort(
+                  (a, b) =>
+                    new Date(b.dateCreated).getTime() -
+                    new Date(a.dateCreated).getTime()
+                )
+                .slice(0, SESSION_HISTORY_LIMIT);
               setSessionHistory(list);
               sessionsLoadedForUidRef.current = user.uid;
             } catch (err: any) {
               console.error('Sessions load error:', err);
-              if (err?.code === 'permission-denied') setSessionHistory([]);
+              setSessionHistory([]);
+              // Allow retry on next ensureHistoriesLoaded call
+              sessionsLoadedForUidRef.current = null;
             }
           })()
         );
@@ -503,11 +521,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
   const resolveSessionIdForMatch = (
     players: any[],
-    winnerOnly: boolean,
+    _winnerOnly: boolean,
     botOptions?: { isBotMatch: boolean; botAvgMin: number; botAvgMax: number }
   ): string | undefined => {
     if (!activeSession || activeSession.status !== 'active') return undefined;
-    if (winnerOnly) return undefined;
+    // Pub-counter (winnerOnly) freeform matches are included; bots/guests are not.
     if (botOptions?.isBotMatch) return undefined;
 
     const playerIds = players.map((p) => p.id as string);
@@ -1223,6 +1241,21 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
             TOURNAMENT_HISTORY_LIMIT
           )
         );
+
+        // Append lean placement entry on each participant's user doc
+        await Promise.all(
+          finishedTournament.playerIds.map(async (playerId) => {
+            const entry = entryFromTournamentForPlayer(finishedTournament, playerId);
+            if (!entry) return;
+            try {
+              await updateDoc(doc(db, 'users', playerId), {
+                tournamentResults: arrayUnion(entry),
+              });
+            } catch (e) {
+              console.error(`Error appending tournamentResults for ${playerId}:`, e);
+            }
+          })
+        );
     }
     setView('setup');
     setActiveTournamentId(null); // NEW: Clear the active tournament ID
@@ -1661,8 +1694,91 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
             await updateDoc(doc(db, 'sessions', activeMatch.sessionId), {
               matchIds: arrayUnion(matchDocRef.id),
             });
+            const sessionAgg = await updateSessionAggregatesForMatch(
+              activeMatch.sessionId,
+              {
+                ...savedSummary,
+                // Needed for bust-aware 12-dart / checkout during session aggregate
+                ...(activeMatch.checkoutMode != null
+                  ? { checkoutMode: activeMatch.checkoutMode }
+                  : {}),
+              } as MatchSummary & { checkoutMode?: CheckoutMode }
+            );
+            if (sessionAgg) {
+              setSessionHistory((prev) =>
+                prev.map((s) =>
+                  s.id === activeMatch.sessionId
+                    ? {
+                        ...s,
+                        matchIds: [...(s.matchIds ?? []), matchDocRef.id],
+                        playerStats: sessionAgg.playerStats,
+                        pairH2h: sessionAgg.pairH2h,
+                      }
+                    : s
+                )
+              );
+              setActiveSession((prev) =>
+                prev && prev.id === activeMatch.sessionId
+                  ? {
+                      ...prev,
+                      matchIds: [...(prev.matchIds ?? []), matchDocRef.id],
+                      playerStats: sessionAgg.playerStats,
+                      pairH2h: sessionAgg.pairH2h,
+                    }
+                  : prev
+              );
+            }
           } catch (sessionErr) {
-            console.error('Error linking match to session:', sessionErr);
+            console.error('Error updating session aggregates:', sessionErr);
+          }
+        }
+
+        try {
+          await incrementH2hForMatch(savedSummary);
+        } catch (h2hErr) {
+          console.error('Error updating h2h aggregate:', h2hErr);
+        }
+
+        if (activeMatch.isBotMatch && activeMatch.winnerId) {
+          try {
+            const human = activeMatch.players.find(
+              (p) => isPersistedPlayerId(p.playerId)
+            );
+            const bot = resolveBotFromMatch({
+              playerIds: activeMatch.players.map((p) => p.playerId),
+              botAvgMin: activeMatch.botAvgMin,
+              botAvgMax: activeMatch.botAvgMax,
+              finalScores: activeMatch.players.map((p) => ({
+                playerId: p.playerId,
+                name:
+                  matchPlayerProfiles.find((pl) => pl.id === p.playerId)?.username ||
+                  (p as any).username ||
+                  (isBotPlayerId(p.playerId) &&
+                  activeMatch.botAvgMin != null &&
+                  activeMatch.botAvgMax != null
+                    ? getBotAvgBand(activeMatch.botAvgMin, activeMatch.botAvgMax).name
+                    : 'Unknown'),
+                score: p.currentScore,
+              })),
+            });
+            if (human && bot) {
+              const prefix = `botStats.${bot.botId}`;
+              const updates: Record<string, unknown> = {
+                [`${prefix}.botId`]: bot.botId,
+                [`${prefix}.botName`]: bot.botName,
+                [`${prefix}.avgMin`]: bot.avgMin,
+                [`${prefix}.avgMax`]: bot.avgMax,
+                [`${prefix}.played`]: increment(1),
+              };
+              if (activeMatch.winnerId === human.playerId) {
+                updates[`${prefix}.userWins`] = increment(1);
+              } else if (activeMatch.winnerId === bot.botId) {
+                updates[`${prefix}.botWins`] = increment(1);
+              }
+              await updateDoc(doc(db, 'users', human.playerId), updates);
+            }
+          } catch (botStatsErr) {
+            console.error('Error updating botStats:', botStatsErr);
           }
         }
     } catch (e) {
@@ -1670,7 +1786,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     }
     }
 
-    // Bot practice matches are saved but excluded from live player stats
+    // Bot practice matches are saved but excluded from competitive live player stats
     if (!activeMatch.isBotMatch) {
     // Update Player Stats in Firestore
     const isX01 = activeMatch.mode === GameMode.X01_301 || activeMatch.mode === GameMode.X01_501;
@@ -1736,6 +1852,16 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
             if (highestCheckout != null) {
               updates.allTimeHighestCheckout = Math.max(userData.allTimeHighestCheckout ?? 0, highestCheckout);
             }
+          }
+        }
+
+        // Aggregated W/L by calendar month (for Stats without loading all matches)
+        if (isPersistedPlayerId(mp.playerId) && activeMatch.winnerId) {
+          const ym = yearMonthFromDate(activeMatch.date);
+          if (ym) {
+            const modeKey = wlModeFromMatch(activeMatch.mode);
+            const field = mp.playerId === activeMatch.winnerId ? 'w' : 'l';
+            updates[wlIncrementPath(ym.year, ym.month, modeKey, field)] = increment(1);
           }
         }
 

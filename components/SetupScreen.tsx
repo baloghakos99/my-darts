@@ -323,7 +323,7 @@ export const SetupScreen: React.FC = () => {
             {(activeSession?.playerNames ?? []).join(', ')}
           </p>
           <p className="mt-1 text-xs text-green-700/70 dark:text-green-400/70">
-            Matches among these players are tagged to the session, including tournament matches. Winner-only freeform, bot, and guest matches are not.
+            Matches among these players are tagged to the session (including pub-counter and tournament). Bot and guest matches are not.
           </p>
         </div>
       )}

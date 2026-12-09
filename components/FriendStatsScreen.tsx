@@ -19,13 +19,16 @@ import {
 } from 'recharts';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import { useGame } from '../context/GameContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { Button } from './Button';
 import { UserPlus } from 'lucide-react';
-import { GameMode } from '../types';
-import { getStandingPlace } from '../utils/leagueStandings';
+import { monthlyWlForYear, sumModeWl } from '../utils/wlByMonth';
+import {
+  tournamentResultSeries,
+  uniqueLabelsForSeries,
+} from '../utils/tournamentResults';
+import { fetchH2hDoc, H2hDoc, winsForPlayer } from '../utils/h2h';
 
 interface FriendStatsScreenProps {
   friendProfile: any;
@@ -38,20 +41,14 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
   onBack,
   onViewFriendStats,
 }) => {
-  const { matchHistory, tournamentHistory, ensureHistoriesLoaded } = useGame();
   const { isDarkMode } = useTheme();
   const { userProfile, sendFriendRequest } = useAuth();
   const friendId = friendProfile?.id as string | undefined;
   const name = friendProfile?.username || friendProfile?.email || 'Friend';
 
-  useEffect(() => {
-    void ensureHistoriesLoaded({ matches: true, tournaments: true });
-  }, [ensureHistoriesLoaded]);
-
-  const [winsLossesPeriod, setWinsLossesPeriod] = useState<'month' | 'year'>('month');
-  const [winsLossesSelectedMonthKey, setWinsLossesSelectedMonthKey] = useState('');
-  const [winsLossesSelectedYear] = useState(() => new Date().getFullYear());
+  const [winsLossesSelectedYear, setWinsLossesSelectedYear] = useState(() => new Date().getFullYear());
   const [isMobile, setIsMobile] = useState(false);
+  const [theirH2hById, setTheirH2hById] = useState<Record<string, H2hDoc | null>>({});
   const [addingFriend, setAddingFriend] = useState(false);
   const [theirFriendProfiles, setTheirFriendProfiles] = useState<any[]>([]);
 
@@ -113,21 +110,40 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
     };
   }, [friendProfile?.friends, friendId]);
 
+  useEffect(() => {
+    if (!friendId || theirFriendProfiles.length === 0) {
+      setTheirH2hById({});
+      return;
+    }
+    let cancelled = false;
+    Promise.all(
+      theirFriendProfiles.map(async (opponent) => {
+        const docData = await fetchH2hDoc(friendId, opponent.id);
+        return [opponent.id, docData] as const;
+      })
+    )
+      .then((entries) => {
+        if (!cancelled) setTheirH2hById(Object.fromEntries(entries));
+      })
+      .catch((e) => {
+        console.error('Failed to load friend h2h docs:', e);
+        if (!cancelled) setTheirH2hById({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [friendId, theirFriendProfiles]);
+
   const theirFriendMatchupStats = useMemo(() => {
     if (!friendId || theirFriendProfiles.length === 0) return [];
     return theirFriendProfiles
       .map((opponent) => {
-        const matches = matchHistory.filter(
-          (m) =>
-            !m.isBotMatch &&
-            m.mode !== GameMode.CRICKET &&
-            m.playerIds.includes(friendId) &&
-            m.playerIds.includes(opponent.id) &&
-            (m.winnerId === friendId || m.winnerId === opponent.id)
-        );
-        const games = matches.length;
-        const wins = matches.filter((m) => m.winnerId === friendId).length;
-        const losses = games - wins;
+        const docData = theirH2hById[opponent.id];
+        const mine = winsForPlayer(docData, friendId, 'x01');
+        const theirs = winsForPlayer(docData, opponent.id, 'x01');
+        const games = mine.total + theirs.total;
+        const wins = mine.total;
+        const losses = theirs.total;
         const winPercentage = games > 0 ? (wins / games) * 100 : 0;
         return {
           id: opponent.id,
@@ -141,7 +157,7 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
       })
       .filter((f) => f.games > 0)
       .sort((a, b) => b.games - a.games || b.winPercentage - a.winPercentage);
-  }, [friendId, theirFriendProfiles, matchHistory]);
+  }, [friendId, theirFriendProfiles, theirH2hById]);
 
   const chartColors = {
     tick: isDarkMode ? '#94a3b8' : '#64748b',
@@ -165,177 +181,44 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
     );
   };
 
-  const x01Matches = useMemo(
-    () =>
-      friendId
-        ? matchHistory.filter((m) => !m.isBotMatch && m.playerIds.includes(friendId) && m.mode !== GameMode.CRICKET)
-        : [],
-    [matchHistory, friendId]
-  );
-  const x01Wins = x01Matches.filter((m) => m.winnerId === friendId).length;
-  const x01Games = x01Matches.length;
+  const x01Wl = sumModeWl(friendProfile?.wlByMonth, 'x01');
+  const x01Wins = x01Wl.w;
+  const x01Games = x01Wl.w + x01Wl.l;
   const x01PieData =
     x01Games > 0
       ? [
           { name: 'Wins', value: x01Wins },
-          { name: 'Losses', value: x01Games - x01Wins },
+          { name: 'Losses', value: x01Wl.l },
         ]
       : [];
 
-  const winsLossesByWeekBase = useMemo(() => {
-    if (!friendId) return [];
-
-    const pad = (n: number) => String(n).padStart(2, '0');
-
-    const toWeekStart = (d: Date) => {
-      const weekStart = new Date(d);
-      const day = weekStart.getDay();
-      const diff = (day === 0 ? -6 : 1) - day;
-      weekStart.setDate(weekStart.getDate() + diff);
-      weekStart.setHours(0, 0, 0, 0);
-
-      const key = `${weekStart.getFullYear()}-${pad(weekStart.getMonth() + 1)}-${pad(weekStart.getDate())}`;
-      const label = weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-
-      return { key, label, ts: weekStart.getTime() };
-    };
-
-    const buckets = new Map<string, { weekTs: number; label: string; wins: number; losses: number }>();
-
-    const startDate = new Date(2026, 0, 1, 0, 0, 0, 0);
-    const now = new Date();
-    const startWeek = toWeekStart(startDate);
-    const endWeek = toWeekStart(now);
-
-    let curWeekDate = new Date(startWeek.ts);
-    while (curWeekDate.getTime() <= endWeek.ts) {
-      const { key, label, ts } = toWeekStart(curWeekDate);
-      if (!buckets.has(key)) {
-        buckets.set(key, { weekTs: ts, label, wins: 0, losses: 0 });
-      }
-      curWeekDate.setDate(curWeekDate.getDate() + 7);
-    }
-
-    matchHistory
-      .filter((m) => m.mode !== GameMode.CRICKET)
-      .filter((m) => m.playerIds?.includes(friendId))
-      .forEach((m) => {
-        const dateStr = m.date;
-        if (!dateStr) return;
-        const d = new Date(dateStr);
-        if (Number.isNaN(d.getTime())) return;
-        if (d.getTime() < startDate.getTime()) return;
-        if (d.getTime() > now.getTime()) return;
-
-        const winsInc = m.winnerId === friendId ? 1 : 0;
-        const lossesInc = winsInc === 1 ? 0 : 1;
-
-        const { key, label, ts } = toWeekStart(d);
-        const existing = buckets.get(key);
-        if (existing) {
-          existing.wins += winsInc;
-          existing.losses += lossesInc;
-        } else {
-          buckets.set(key, { weekTs: ts, label, wins: winsInc, losses: lossesInc });
-        }
-      });
-
-    return Array.from(buckets.entries())
-      .map(([, v]) => v)
-      .sort((a, b) => a.weekTs - b.weekTs)
-      .filter(({ wins, losses }) => wins + losses > 0)
-      .map(({ weekTs, label, wins, losses }) => ({ weekTs, label, wins, losses }));
-  }, [matchHistory, friendId]);
-
-  const monthsWithData = useMemo(() => {
-    const byMonth = new Map<
-      string,
-      { key: string; monthStartTs: number; year: number; monthIndex: number; label: string }
-    >();
-
-    winsLossesByWeekBase.forEach((w) => {
-      const d = new Date(w.weekTs);
-      const year = d.getFullYear();
-      const monthIndex = d.getMonth();
-      const monthStart = new Date(year, monthIndex, 1, 0, 0, 0, 0);
-      const key = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
-      if (!byMonth.has(key)) {
-        byMonth.set(key, {
-          key,
-          monthStartTs: monthStart.getTime(),
-          year,
-          monthIndex,
-          label: monthStart.toLocaleDateString(undefined, { month: 'short' }),
-        });
-      }
-    });
-
-    return Array.from(byMonth.values()).sort((a, b) => a.monthStartTs - b.monthStartTs);
-  }, [winsLossesByWeekBase]);
-
   const yearsWithData = useMemo(() => {
     const set = new Set<number>();
-    winsLossesByWeekBase.forEach((w) => set.add(new Date(w.weekTs).getFullYear()));
+    Object.keys(friendProfile?.wlByMonth || {}).forEach((y) => {
+      const n = parseInt(y, 10);
+      if (!Number.isNaN(n)) set.add(n);
+    });
     return Array.from(set.values()).sort((a, b) => a - b);
-  }, [winsLossesByWeekBase]);
+  }, [friendProfile?.wlByMonth]);
 
   const fallbackYear = yearsWithData.length ? yearsWithData[yearsWithData.length - 1] : winsLossesSelectedYear;
   const selectedYear = yearsWithData.includes(winsLossesSelectedYear) ? winsLossesSelectedYear : fallbackYear;
 
-  const selectedMonthKey = (() => {
-    if (!monthsWithData.length) return '';
-    const hasState =
-      winsLossesSelectedMonthKey && monthsWithData.some((m) => m.key === winsLossesSelectedMonthKey);
-    return hasState ? winsLossesSelectedMonthKey : monthsWithData[monthsWithData.length - 1].key;
-  })();
-
-  const selectedMonth = monthsWithData.find((m) => m.key === selectedMonthKey);
-  const monthStartTs = selectedMonth?.monthStartTs ?? 0;
-  const monthEndTs = selectedMonth
-    ? new Date(selectedMonth.year, selectedMonth.monthIndex + 1, 1, 0, 0, 0, 0).getTime()
-    : 0;
-
-  const weeksInSelectedMonth = winsLossesByWeekBase.filter(
-    (w) => w.weekTs >= monthStartTs && w.weekTs < monthEndTs
+  const monthsInSelectedYear = useMemo(
+    () =>
+      monthlyWlForYear(friendProfile?.wlByMonth, 'x01', selectedYear).map((m) => {
+        const monthStart = new Date(selectedYear, m.monthIndex, 1, 0, 0, 0, 0);
+        return {
+          label: monthStart.toLocaleDateString(undefined, { month: 'short' }),
+          wins: m.wins,
+          losses: m.losses,
+          monthStartTs: monthStart.getTime(),
+        };
+      }),
+    [friendProfile?.wlByMonth, selectedYear]
   );
 
-  const monthsInSelectedYear = useMemo(() => {
-    const byMonth = new Map<string, { monthStartTs: number; label: string; wins: number; losses: number }>();
-
-    winsLossesByWeekBase.forEach((w) => {
-      const d = new Date(w.weekTs);
-      const year = d.getFullYear();
-      if (year !== selectedYear) return;
-
-      const monthIndex = d.getMonth();
-      const monthStart = new Date(year, monthIndex, 1, 0, 0, 0, 0);
-      const key = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
-      if (!byMonth.has(key)) {
-        byMonth.set(key, {
-          monthStartTs: monthStart.getTime(),
-          label: monthStart.toLocaleDateString(undefined, { month: 'short' }),
-          wins: 0,
-          losses: 0,
-        });
-      }
-      const bucket = byMonth.get(key)!;
-      bucket.wins += w.wins;
-      bucket.losses += w.losses;
-    });
-
-    return Array.from(byMonth.entries())
-      .map(([, v]) => v)
-      .sort((a, b) => a.monthStartTs - b.monthStartTs)
-      .filter((m) => m.wins + m.losses > 0)
-      .map((m) => ({
-        label: m.label,
-        wins: m.wins,
-        losses: m.losses,
-        monthStartTs: m.monthStartTs,
-      }));
-  }, [winsLossesByWeekBase, selectedYear]);
-
-  const barData = winsLossesPeriod === 'month' ? weeksInSelectedMonth : monthsInSelectedYear;
+  const barData = monthsInSelectedYear;
 
   const barTotals = barData.reduce(
     (acc, d) => ({
@@ -355,37 +238,15 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
   }));
 
   const placementSeries = useMemo(() => {
-    if (!friendId) return [];
-
-    const userFinishedTournaments = [...tournamentHistory]
-      .filter((t) => t.status === 'finished' && t.playerIds.includes(friendId))
-      .sort(
-        (a, b) =>
-          new Date(a.dateFinished ?? a.dateCreated).getTime() -
-          new Date(b.dateFinished ?? b.dateCreated).getTime()
-      );
-
-    const placementSeriesRaw = userFinishedTournaments
-      .map((t, index) => {
-        const place = getStandingPlace(t.standings, friendId);
-        if (place == null) return null;
-        const label = new Date(t.dateFinished ?? t.dateCreated).toLocaleDateString();
-        return {
-          seq: index + 1,
-          label,
-          placement: place,
-        };
-      })
-      .filter(Boolean) as { seq: number; label: string; placement: number }[];
-
-    const placementLabelCounts = new Map<string, number>();
-    return placementSeriesRaw.map((item) => {
-      const count = (placementLabelCounts.get(item.label) ?? 0) + 1;
-      placementLabelCounts.set(item.label, count);
-      const uniqueLabel = count === 1 ? item.label : `${item.label} (${count})`;
-      return { ...item, label: uniqueLabel };
-    });
-  }, [tournamentHistory, friendId]);
+    const series = tournamentResultSeries(friendProfile?.tournamentResults);
+    return uniqueLabelsForSeries(
+      series.map((r, index) => ({
+        seq: index + 1,
+        label: new Date(r.date).toLocaleDateString(),
+        placement: r.place,
+      }))
+    );
+  }, [friendProfile?.tournamentResults]);
 
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-4 lg:px-6 py-4 space-y-6">
@@ -583,68 +444,23 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
 
       {barData.length > 0 && (
         <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setWinsLossesPeriod('month')}
-                className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                  winsLossesPeriod === 'month'
-                    ? 'bg-white dark:bg-slate-800 text-green-700 dark:text-green-300 border border-slate-200 dark:border-slate-700'
-                    : 'text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-200'
-                }`}
-              >
-                Month (weekly)
-              </button>
-              <button
-                onClick={() => setWinsLossesPeriod('year')}
-                className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                  winsLossesPeriod === 'year'
-                    ? 'bg-white dark:bg-slate-800 text-green-700 dark:text-green-300 border border-slate-200 dark:border-slate-700'
-                    : 'text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-200'
-                }`}
-              >
-                Year (monthly)
-              </button>
-            </div>
-
-            {winsLossesPeriod === 'month' && selectedMonth && monthsWithData.length > 1 && (
-              <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-2 mb-3">
+            {yearsWithData.length > 1 ? (
+              yearsWithData.map((year) => (
                 <button
-                  disabled={monthsWithData.findIndex((m) => m.key === selectedMonth.key) <= 0}
-                  className="disabled:opacity-50 disabled:cursor-not-allowed p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800"
-                  onClick={() => {
-                    const idx = monthsWithData.findIndex((m) => m.key === selectedMonth.key);
-                    const prev = monthsWithData[idx - 1];
-                    if (prev) setWinsLossesSelectedMonthKey(prev.key);
-                  }}
-                  aria-label="Previous month"
-                  title="Previous month"
+                  key={year}
+                  type="button"
+                  onClick={() => setWinsLossesSelectedYear(year)}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+                    selectedYear === year
+                      ? 'bg-white dark:bg-slate-800 text-green-700 dark:text-green-300 border border-slate-200 dark:border-slate-700'
+                      : 'text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-200'
+                  }`}
                 >
-                  &lt;
+                  {year}
                 </button>
-                <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                  {selectedMonth.label}
-                </div>
-                <button
-                  disabled={
-                    monthsWithData.findIndex((m) => m.key === selectedMonth.key) >=
-                    monthsWithData.length - 1
-                  }
-                  className="disabled:opacity-50 disabled:cursor-not-allowed p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800"
-                  onClick={() => {
-                    const idx = monthsWithData.findIndex((m) => m.key === selectedMonth.key);
-                    const next = monthsWithData[idx + 1];
-                    if (next) setWinsLossesSelectedMonthKey(next.key);
-                  }}
-                  aria-label="Next month"
-                  title="Next month"
-                >
-                  &gt;
-                </button>
-              </div>
-            )}
-
-            {winsLossesPeriod === 'year' && (
+              ))
+            ) : (
               <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">{selectedYear}</div>
             )}
           </div>
@@ -653,31 +469,15 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
             Wins vs Losses
           </h3>
           <div className="text-sm font-semibold text-slate-600 dark:text-slate-300 text-center mb-4">
-            {winsLossesPeriod === 'month' && selectedMonth ? (
-              <>
-                {selectedYear}, {selectedMonth.label}{' '}
-                <span className="text-green-500">{barTotals.wins}</span>
-                <span className="text-slate-600 dark:text-slate-300"> vs </span>
-                <span className="text-red-400">{barTotals.losses}</span>
-                <span className="text-slate-600 dark:text-slate-300"> {'('}</span>
-                <span className="text-slate-900 dark:text-slate-100 font-bold">
-                  {winRatePercent.toFixed(1)}%
-                </span>
-                <span className="text-slate-600 dark:text-slate-300">{')'}</span>
-              </>
-            ) : (
-              <>
-                {selectedYear}{' '}
-                <span className="text-green-500">{barTotals.wins}</span>
-                <span className="text-slate-600 dark:text-slate-300"> vs </span>
-                <span className="text-red-400">{barTotals.losses}</span>
-                <span className="text-slate-600 dark:text-slate-300"> {'('}</span>
-                <span className="text-slate-900 dark:text-slate-100 font-bold">
-                  {winRatePercent.toFixed(1)}%
-                </span>
-                <span className="text-slate-600 dark:text-slate-300">{')'}</span>
-              </>
-            )}
+            {selectedYear}{' '}
+            <span className="text-green-500">{barTotals.wins}</span>
+            <span className="text-slate-600 dark:text-slate-300"> vs </span>
+            <span className="text-red-400">{barTotals.losses}</span>
+            <span className="text-slate-600 dark:text-slate-300"> {'('}</span>
+            <span className="text-slate-900 dark:text-slate-100 font-bold">
+              {winRatePercent.toFixed(1)}%
+            </span>
+            <span className="text-slate-600 dark:text-slate-300">{')'}</span>
           </div>
 
           <div className="h-72 w-full -mx-2 sm:mx-0">

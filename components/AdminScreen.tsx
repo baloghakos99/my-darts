@@ -1,9 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Shield, UserPlus, Check } from 'lucide-react';
+import { Shield, UserPlus, Check, Database } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { Button } from './Button';
+import { recalculateAllWlByMonth } from '../utils/wlByMonth';
+import { recalculateAllTournamentResults } from '../utils/tournamentResults';
+import { recalculateAllH2h } from '../utils/h2h';
+import {
+  createFinishedSessionForLocalDay,
+  recalculateAllSessionStats,
+  yesterdayLocalYmd,
+} from '../utils/sessionStats';
+import { recalculateAllBotStats } from '../utils/botStats';
 
 type FriendProfile = {
   id: string;
@@ -27,8 +36,22 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ setView }) => {
   const [loadingSelected, setLoadingSelected] = useState(false);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
+  const [backfillingWl, setBackfillingWl] = useState(false);
+  const [backfillingTournaments, setBackfillingTournaments] = useState(false);
+  const [backfillingH2h, setBackfillingH2h] = useState(false);
+  const [backfillingSessions, setBackfillingSessions] = useState(false);
+  const [backfillingBots, setBackfillingBots] = useState(false);
+  const [creatingRetroSession, setCreatingRetroSession] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const anyBackfillRunning =
+    backfillingWl ||
+    backfillingTournaments ||
+    backfillingH2h ||
+    backfillingSessions ||
+    backfillingBots ||
+    creatingRetroSession;
 
   const myActiveFriendIds = useMemo(() => {
     const friends = userProfile?.friends ?? [];
@@ -163,6 +186,190 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ setView }) => {
 
   const displayName = (p: FriendProfile) => p.username || p.email || p.id;
 
+  const handleBackfillWlByMonth = async () => {
+    if (backfillingWl) return;
+    if (
+      !window.confirm(
+        'Rebuild wlByMonth for all players from the entire matches collection? This is a one-time migration and will use many Firestore reads.'
+      )
+    ) {
+      return;
+    }
+    setBackfillingWl(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const { playersUpdated, playersFailed, matchesScanned, failedPlayerIds } =
+        await recalculateAllWlByMonth();
+      const failHint =
+        playersFailed > 0
+          ? ` ${playersFailed} failed (permission denied?). Publish updated firestore.rules if needed. Failed ids: ${failedPlayerIds.slice(0, 5).join(', ')}${failedPlayerIds.length > 5 ? '…' : ''}`
+          : '';
+      setMessage(
+        `wlByMonth rebuilt for ${playersUpdated} player${playersUpdated === 1 ? '' : 's'} from ${matchesScanned} matches.${failHint} Reload Stats to see updated leaderboards.`
+      );
+    } catch (e: any) {
+      console.error(e);
+      setError(e?.message || 'Failed to rebuild wlByMonth.');
+    } finally {
+      setBackfillingWl(false);
+    }
+  };
+
+  const handleBackfillTournamentResults = async () => {
+    if (backfillingTournaments) return;
+    if (
+      !window.confirm(
+        'Rebuild tournamentResults for all players from the entire tournaments collection? This is a one-time migration and will use many Firestore reads.'
+      )
+    ) {
+      return;
+    }
+    setBackfillingTournaments(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const { playersUpdated, playersFailed, tournamentsScanned, failedPlayerIds } =
+        await recalculateAllTournamentResults();
+      const failHint =
+        playersFailed > 0
+          ? ` ${playersFailed} failed (permission denied?). Publish updated firestore.rules if needed. Failed ids: ${failedPlayerIds.slice(0, 5).join(', ')}${failedPlayerIds.length > 5 ? '…' : ''}`
+          : '';
+      setMessage(
+        `tournamentResults rebuilt for ${playersUpdated} player${playersUpdated === 1 ? '' : 's'} from ${tournamentsScanned} tournaments.${failHint} Reload Stats / Profile to see updated tournament stats.`
+      );
+    } catch (e: any) {
+      console.error(e);
+      setError(e?.message || 'Failed to rebuild tournamentResults.');
+    } finally {
+      setBackfillingTournaments(false);
+    }
+  };
+
+  const handleBackfillH2h = async () => {
+    if (backfillingH2h) return;
+    if (
+      !window.confirm(
+        'Rebuild all h2h pair documents from 1v1 matches? This is a one-time migration and will use many Firestore reads/writes.'
+      )
+    ) {
+      return;
+    }
+    setBackfillingH2h(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const { pairsUpdated, pairsFailed, matchesScanned, failedPairIds } =
+        await recalculateAllH2h();
+      const failHint =
+        pairsFailed > 0
+          ? ` ${pairsFailed} failed. Publish updated firestore.rules if needed. Failed: ${failedPairIds.slice(0, 5).join(', ')}${failedPairIds.length > 5 ? '…' : ''}`
+          : '';
+      setMessage(
+        `h2h rebuilt for ${pairsUpdated} pair${pairsUpdated === 1 ? '' : 's'} from ${matchesScanned} matches.${failHint} Reload Stats to see H2H.`
+      );
+    } catch (e: any) {
+      console.error(e);
+      setError(e?.message || 'Failed to rebuild h2h.');
+    } finally {
+      setBackfillingH2h(false);
+    }
+  };
+
+  const handleBackfillSessionStats = async () => {
+    if (backfillingSessions) return;
+    if (
+      !window.confirm(
+        'Rebuild playerStats + pairH2h on every session from its matches? This is a one-time migration and will use many Firestore reads/writes.'
+      )
+    ) {
+      return;
+    }
+    setBackfillingSessions(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const { sessionsUpdated, sessionsFailed, matchesScanned, failedSessionIds } =
+        await recalculateAllSessionStats();
+      const failHint =
+        sessionsFailed > 0
+          ? ` ${sessionsFailed} failed. Failed ids: ${failedSessionIds.slice(0, 5).join(', ')}${failedSessionIds.length > 5 ? '…' : ''}`
+          : '';
+      setMessage(
+        `Session stats rebuilt for ${sessionsUpdated} session${sessionsUpdated === 1 ? '' : 's'} (${matchesScanned} matches scanned).${failHint} Reload Stats → Sessions.`
+      );
+    } catch (e: any) {
+      console.error(e);
+      setError(e?.message || 'Failed to rebuild session stats.');
+    } finally {
+      setBackfillingSessions(false);
+    }
+  };
+
+  const handleBackfillBotStats = async () => {
+    if (backfillingBots) return;
+    if (
+      !window.confirm(
+        'Rebuild botStats on each user from all isBotMatch matches? This is a one-time migration and will use many Firestore reads.'
+      )
+    ) {
+      return;
+    }
+    setBackfillingBots(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const {
+        playersUpdated,
+        playersFailed,
+        matchesScanned,
+        botMatchesFound,
+        failedPlayerIds,
+      } = await recalculateAllBotStats();
+      const failHint =
+        playersFailed > 0
+          ? ` ${playersFailed} failed. Failed ids: ${failedPlayerIds.slice(0, 5).join(', ')}${failedPlayerIds.length > 5 ? '…' : ''}`
+          : '';
+      setMessage(
+        `botStats rebuilt for ${playersUpdated} player${playersUpdated === 1 ? '' : 's'} (${botMatchesFound} bot matches of ${matchesScanned} scanned).${failHint} Reload Stats → Bots.`
+      );
+    } catch (e: any) {
+      console.error(e);
+      setError(e?.message || 'Failed to rebuild botStats.');
+    } finally {
+      setBackfillingBots(false);
+    }
+  };
+
+  const handleCreateYesterdaySession = async () => {
+    if (creatingRetroSession || !user?.uid) return;
+    const ymd = yesterdayLocalYmd();
+    if (
+      !window.confirm(
+        `Create a finished session from all untagged human matches on ${ymd} (local day)? This tags those matches and writes session aggregates.`
+      )
+    ) {
+      return;
+    }
+    setCreatingRetroSession(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const result = await createFinishedSessionForLocalDay({
+        ymd,
+        createdBy: user.uid,
+      });
+      setMessage(
+        `Session ${result.sessionId} created for ${ymd}: ${result.playerNames.join(', ')} (${result.playerIds.length} players, ${result.matchesTagged} matches tagged of ${result.matchesScanned} scanned). Reload Stats → Sessions.`
+      );
+    } catch (e: any) {
+      console.error(e);
+      setError(e?.message || 'Failed to create yesterday session.');
+    } finally {
+      setCreatingRetroSession(false);
+    }
+  };
+
   return (
     <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-6">
       <div className="mb-2 flex items-start justify-between gap-4">
@@ -181,6 +388,99 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ setView }) => {
           </Button>
         )}
       </div>
+
+      <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+          <Database size={18} className="text-green-600" />
+          <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm uppercase tracking-wider">
+            Stats migration
+          </h3>
+        </div>
+        <div className="p-4 space-y-4">
+          <div className="space-y-3">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Backfill monthly win/loss aggregates (`wlByMonth`) onto each user document from all historical matches.
+              Run once after deploying; new matches update this automatically.
+            </p>
+            <Button
+              variant="outline"
+              onClick={handleBackfillWlByMonth}
+              disabled={anyBackfillRunning}
+              className="w-full sm:w-auto"
+            >
+              {backfillingWl ? 'Rebuilding…' : 'Rebuild wlByMonth from matches'}
+            </Button>
+          </div>
+          <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Backfill tournament placements (`tournamentResults`) onto each user document from finished tournaments.
+              Powers the Tournament stats table and charts without loading every tournament doc.
+            </p>
+            <Button
+              variant="outline"
+              onClick={handleBackfillTournamentResults}
+              disabled={anyBackfillRunning}
+              className="w-full sm:w-auto"
+            >
+              {backfillingTournaments ? 'Rebuilding…' : 'Rebuild tournamentResults from tournaments'}
+            </Button>
+          </div>
+          <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Backfill head-to-head aggregates (`h2h` collection) from 1v1 matches. Powers the H2H tab and friend matchup cards.
+            </p>
+            <Button
+              variant="outline"
+              onClick={handleBackfillH2h}
+              disabled={anyBackfillRunning}
+              className="w-full sm:w-auto"
+            >
+              {backfillingH2h ? 'Rebuilding…' : 'Rebuild h2h from matches'}
+            </Button>
+          </div>
+          <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Backfill session aggregates (`playerStats` + `pairH2h`) onto each session document so the Sessions tab needs no match reads.
+            </p>
+            <Button
+              variant="outline"
+              onClick={handleBackfillSessionStats}
+              disabled={anyBackfillRunning}
+              className="w-full sm:w-auto"
+            >
+              {backfillingSessions ? 'Rebuilding…' : 'Rebuild session stats from matches'}
+            </Button>
+          </div>
+          <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Backfill vs-bot W/L (`botStats`) onto each user document from historical bot matches. Powers the Bots tab without match history.
+            </p>
+            <Button
+              variant="outline"
+              onClick={handleBackfillBotStats}
+              disabled={anyBackfillRunning}
+              className="w-full sm:w-auto"
+            >
+              {backfillingBots ? 'Rebuilding…' : 'Rebuild botStats from matches'}
+            </Button>
+          </div>
+          <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Create a finished session from yesterday&apos;s untagged human matches (incl. pub-counter), tag them with `sessionId`, and fill `playerStats` / `pairH2h`.
+            </p>
+            <Button
+              variant="outline"
+              onClick={handleCreateYesterdaySession}
+              disabled={anyBackfillRunning || !user?.uid}
+              className="w-full sm:w-auto"
+            >
+              {creatingRetroSession
+                ? 'Creating…'
+                : `Create session from yesterday (${yesterdayLocalYmd()})`}
+            </Button>
+          </div>
+        </div>
+      </section>
 
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
