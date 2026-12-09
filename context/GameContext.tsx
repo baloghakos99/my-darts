@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid'; 
 import { GameMode, Hit, Match, MatchSummary, PlayerScore, Tournament, TournamentMatch, Turn, CheckoutMode, CricketMode, TournamentFormat, TournamentStage, Session } from '../types'; // Make sure Turn in types.ts includes turnStartPlayers
 import { useAuth } from './AuthContext'; // Import useAuth
@@ -36,6 +36,11 @@ import {
   arrayUnion,
 } from 'firebase/firestore';
 
+/** Caps for scoped history fetches — avoids reading entire collections. */
+export const MATCH_HISTORY_LIMIT = 100;
+export const TOURNAMENT_HISTORY_LIMIT = 5;
+export const SESSION_HISTORY_LIMIT = 20;
+
 interface GameContextType {
   
   activeMatch: Match | null;
@@ -43,6 +48,14 @@ interface GameContextType {
   tournamentHistory: Tournament[];
   activeSession: Session | null;
   sessionHistory: Session[];
+  historyLoading: boolean;
+  /** Lazy-load scoped match/tournament/session history for the signed-in user. */
+  ensureHistoriesLoaded: (opts?: {
+    matches?: boolean;
+    tournaments?: boolean;
+    sessions?: boolean;
+    force?: boolean;
+  }) => Promise<void>;
   
   startMatch: (
     players: any[],
@@ -132,6 +145,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   const [matchHistory, setMatchHistory] = useState<MatchSummary[]>([]);
   const [tournamentHistory, setTournamentHistory] = useState<Tournament[]>([]);
   const [sessionHistory, setSessionHistory] = useState<Session[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const matchesLoadedForUidRef = useRef<string | null>(null);
+  const tournamentsLoadedForUidRef = useRef<string | null>(null);
+  const sessionsLoadedForUidRef = useRef<string | null>(null);
 
   // Active game state remains Local (for performance/latency) until finished
   const [activeMatch, setActiveMatch] = useState<Match | null>(() => {
@@ -171,7 +188,117 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
   const [setupCupPlayersPerGroup, setSetupCupPlayersPerGroup] = useState<number>(2);
   const [setupCupAdvancingPerGroup, setSetupCupAdvancingPerGroup] = useState<number>(2);
 
-  // --- Firebase Listeners (Real-time Sync) ---
+  // Clear cached history on logout
+  useEffect(() => {
+    if (!user) {
+      setMatchHistory([]);
+      setTournamentHistory([]);
+      setSessionHistory([]);
+      matchesLoadedForUidRef.current = null;
+      tournamentsLoadedForUidRef.current = null;
+      sessionsLoadedForUidRef.current = null;
+    }
+  }, [user]);
+
+  const ensureHistoriesLoaded = useCallback(async (opts?: {
+    matches?: boolean;
+    tournaments?: boolean;
+    sessions?: boolean;
+    force?: boolean;
+  }) => {
+    if (!user) return;
+
+    const loadMatches = opts?.matches === true;
+    const loadTournaments = opts?.tournaments === true;
+    const loadSessions = opts?.sessions === true;
+    const force = opts?.force === true;
+
+    const needMatches = loadMatches && (force || matchesLoadedForUidRef.current !== user.uid);
+    const needTournaments = loadTournaments && (force || tournamentsLoadedForUidRef.current !== user.uid);
+    const needSessions = loadSessions && (force || sessionsLoadedForUidRef.current !== user.uid);
+    if (!needMatches && !needTournaments && !needSessions) return;
+
+    setHistoryLoading(true);
+    try {
+      const tasks: Promise<void>[] = [];
+
+      if (needMatches) {
+        tasks.push(
+          (async () => {
+            try {
+              const q = query(
+                collection(db, 'matches'),
+                where('playerIds', 'array-contains', user.uid),
+                orderBy('date', 'desc'),
+                limit(MATCH_HISTORY_LIMIT)
+              );
+              const snap = await getDocs(q);
+              const list: MatchSummary[] = snap.docs.map(
+                (d) => ({ ...d.data(), id: d.id } as MatchSummary)
+              );
+              setMatchHistory(list);
+              matchesLoadedForUidRef.current = user.uid;
+            } catch (err: any) {
+              console.error('Matches load error:', err);
+              if (err?.code === 'permission-denied') setMatchHistory([]);
+            }
+          })()
+        );
+      }
+
+      if (needTournaments) {
+        tasks.push(
+          (async () => {
+            try {
+              const q = query(
+                collection(db, 'tournaments'),
+                where('playerIds', 'array-contains', user.uid),
+                orderBy('dateCreated', 'desc'),
+                limit(TOURNAMENT_HISTORY_LIMIT)
+              );
+              const snap = await getDocs(q);
+              const list: Tournament[] = snap.docs.map(
+                (d) => ({ ...d.data(), id: d.id } as Tournament)
+              );
+              setTournamentHistory(list);
+              tournamentsLoadedForUidRef.current = user.uid;
+            } catch (err: any) {
+              console.error('Tournaments load error:', err);
+              if (err?.code === 'permission-denied') setTournamentHistory([]);
+            }
+          })()
+        );
+      }
+
+      if (needSessions) {
+        tasks.push(
+          (async () => {
+            try {
+              const q = query(
+                collection(db, 'sessions'),
+                where('playerIds', 'array-contains', user.uid),
+                orderBy('dateCreated', 'desc'),
+                limit(SESSION_HISTORY_LIMIT)
+              );
+              const snap = await getDocs(q);
+              const list: Session[] = snap.docs.map(
+                (d) => ({ ...d.data(), id: d.id } as Session)
+              );
+              setSessionHistory(list);
+              sessionsLoadedForUidRef.current = user.uid;
+            } catch (err: any) {
+              console.error('Sessions load error:', err);
+              if (err?.code === 'permission-denied') setSessionHistory([]);
+            }
+          })()
+        );
+      }
+
+      await Promise.all(tasks);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [user]);
 
   // Fetch player profiles for the active match
   useEffect(() => {
@@ -208,61 +335,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     };
     fetchProfiles();
   }, [activeMatch]);
-
-  // Sync Match History
-  useEffect(() => {
-    // Order by date descending (newest first)
-    const q = query(collection(db, 'matches'), orderBy('date', 'desc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const mList: MatchSummary[] = [];
-      snapshot.forEach((doc) => {
-        mList.push({ ...doc.data(), id: doc.id } as MatchSummary);
-      });
-      setMatchHistory(mList);
-    }, (err) => {
-      console.error('Matches snapshot error:', err);
-      if (err && err.code === 'permission-denied') {
-        setMatchHistory([]);
-      }
-    });
-    return () => unsubscribe();
-  }, []);
-
-  // Sync Tournament History
-  useEffect(() => {
-    const q = query(collection(db, 'tournaments'), orderBy('dateCreated', 'desc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const tList: Tournament[] = [];
-      snapshot.forEach((doc) => {
-        tList.push({ ...doc.data(), id: doc.id } as Tournament);
-      });
-      setTournamentHistory(tList);
-    }, (err) => {
-      console.error('Tournaments snapshot error:', err);
-      if (err && err.code === 'permission-denied') {
-        setTournamentHistory([]);
-      }
-    });
-    return () => unsubscribe();
-  }, []);
-
-  // Sync Session History
-  useEffect(() => {
-    const q = query(collection(db, 'sessions'), orderBy('dateCreated', 'desc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const sList: Session[] = [];
-      snapshot.forEach((docSnap) => {
-        sList.push({ ...docSnap.data(), id: docSnap.id } as Session);
-      });
-      setSessionHistory(sList);
-    }, (err) => {
-      console.error('Sessions snapshot error:', err);
-      if (err && err.code === 'permission-denied') {
-        setSessionHistory([]);
-      }
-    });
-    return () => unsubscribe();
-  }, []);
 
   // --- Local Persistence for Active Games ---
   useEffect(() => {
@@ -1145,6 +1217,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         
         // Save to Firestore
         await setDoc(doc(db, 'tournaments', finishedTournament.id), finishedTournament);
+        setTournamentHistory((prev) =>
+          [finishedTournament, ...prev.filter((t) => t.id !== finishedTournament.id)].slice(
+            0,
+            TOURNAMENT_HISTORY_LIMIT
+          )
+        );
     }
     setView('setup');
     setActiveTournamentId(null); // NEW: Clear the active tournament ID
@@ -1235,6 +1313,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       await setDoc(doc(db, 'sessions', newSession.id), newSession);
       setActiveSession(newSession);
       setActiveSessionId(newSession.id);
+      setSessionHistory((prev) =>
+        [newSession, ...prev.filter((s) => s.id !== newSession.id)].slice(
+          0,
+          SESSION_HISTORY_LIMIT
+        )
+      );
       return true;
     } catch (e) {
       console.error('Error creating session:', e);
@@ -1263,10 +1347,16 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     }
 
     try {
+      const dateFinished = new Date().toISOString();
       await updateDoc(doc(db, 'sessions', id), {
         status: 'finished',
-        dateFinished: new Date().toISOString(),
+        dateFinished,
       });
+      setSessionHistory((prev) =>
+        prev.map((s) =>
+          s.id === id ? { ...s, status: 'finished' as const, dateFinished } : s
+        )
+      );
       if (activeSessionId === id) {
         setActiveSessionId(null);
         setActiveSession(null);
@@ -1557,9 +1647,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
           history: fullHistory,
         };
 
-        console.log(summary)
-
         const matchDocRef = await addDoc(collection(db, 'matches'), summary);
+        const savedSummary: MatchSummary = { ...summary, id: matchDocRef.id };
+        setMatchHistory((prev) =>
+          [savedSummary, ...prev.filter((m) => m.id !== savedSummary.id)].slice(
+            0,
+            MATCH_HISTORY_LIMIT
+          )
+        );
 
         if (activeMatch.sessionId) {
           try {
@@ -1715,6 +1810,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     <GameContext.Provider value={{ 
         activeMatch, activeTournament, tournamentHistory,
         activeSession, sessionHistory,
+        historyLoading, ensureHistoriesLoaded,
         startMatch, createTournament, startTournamentMatch, finishAndSaveTournament, saveStandingOrderOverride, generateTiebreakerMatches, startCupKnockoutStage, switchTournamentMatchWinner, quitTournament,
         createSession, finishSession,
         restartGame, quitGame, rotatePlayerOrder, rematchReversed, rewindToPreviousTurn, setView,

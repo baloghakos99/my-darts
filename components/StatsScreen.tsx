@@ -31,9 +31,25 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
   h2hPlayer2: controlledH2hPlayer2,
   onH2hPlayersChange,
 }) => {
-  const { matchHistory, tournamentHistory, sessionHistory, createSession, finishSession, activeSession } = useGame();
+  const {
+    matchHistory,
+    tournamentHistory,
+    sessionHistory,
+    createSession,
+    finishSession,
+    activeSession,
+    ensureHistoriesLoaded,
+  } = useGame();
   const { userProfile } = useAuth();
   const { isDarkMode } = useTheme();
+
+  useEffect(() => {
+    void ensureHistoriesLoaded({
+      matches: true,
+      tournaments: true,
+      sessions: true,
+    });
+  }, [ensureHistoriesLoaded]);
 
   const chartColors = {
     tick: isDarkMode ? '#94a3b8' : '#64748b',

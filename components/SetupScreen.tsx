@@ -21,6 +21,7 @@ export const SetupScreen: React.FC = () => {
   const {
     startMatch, createTournament, matchHistory, exportData,
     activeSession,
+    ensureHistoriesLoaded,
     setupPlayers: matchPlayers, setSetupPlayers: setMatchPlayers,
     setupMode: mode, setSetupMode: setMode,
     setupCheckoutMode: checkoutMode, setSetupCheckoutMode: setCheckoutMode,
@@ -34,6 +35,11 @@ export const SetupScreen: React.FC = () => {
   } = useGame();
 
   const hasActiveSession = activeSession?.status === 'active';
+
+  // Recent matches for cup seeding / win-rate ranking (scoped, not full collection)
+  useEffect(() => {
+    void ensureHistoriesLoaded({ matches: true });
+  }, [ensureHistoriesLoaded]);
   
   const [isFriendsModalOpen, setIsFriendsModalOpen] = useState(false);
   const [friendProfiles, setFriendProfiles] = useState<any[]>([]);

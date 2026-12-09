@@ -38,11 +38,15 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
   onBack,
   onViewFriendStats,
 }) => {
-  const { matchHistory, tournamentHistory } = useGame();
+  const { matchHistory, tournamentHistory, ensureHistoriesLoaded } = useGame();
   const { isDarkMode } = useTheme();
   const { userProfile, sendFriendRequest } = useAuth();
   const friendId = friendProfile?.id as string | undefined;
   const name = friendProfile?.username || friendProfile?.email || 'Friend';
+
+  useEffect(() => {
+    void ensureHistoriesLoaded({ matches: true, tournaments: true });
+  }, [ensureHistoriesLoaded]);
 
   const [winsLossesPeriod, setWinsLossesPeriod] = useState<'month' | 'year'>('month');
   const [winsLossesSelectedMonthKey, setWinsLossesSelectedMonthKey] = useState('');

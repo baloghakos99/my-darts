@@ -39,6 +39,7 @@ export const TournamentScreen: React.FC = () => {
     switchTournamentMatchWinner,
     quitTournament,
     matchHistory,
+    ensureHistoriesLoaded,
   } = useGame();
   const [participantProfiles, setParticipantProfiles] = useState<any[]>([]);
   const [switchModalMatch, setSwitchModalMatch] = useState<{ matchId: string; currentWinnerName: string; newWinnerId: string; newWinnerName: string } | null>(null);
@@ -47,6 +48,10 @@ export const TournamentScreen: React.FC = () => {
   const [editOrderDraft, setEditOrderDraft] = useState<string[]>([]);
   const [editOrderStartIndex, setEditOrderStartIndex] = useState(0);
   const [savingOrder, setSavingOrder] = useState(false);
+
+  useEffect(() => {
+    void ensureHistoriesLoaded({ matches: true });
+  }, [ensureHistoriesLoaded]);
 
   useEffect(() => {
     const fetchProfiles = async () => {
