@@ -285,7 +285,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
       if (needSessions) {
         tasks.push(
           (async () => {
+            const mapSessions = (docs: { id: string; data: () => any }[]) =>
+              docs.map((d) => ({ ...d.data(), id: d.id } as Session));
+
             try {
+              // Prefer indexed query (see firestore.indexes.json).
               const q = query(
                 collection(db, 'sessions'),
                 where('playerIds', 'array-contains', user.uid),
@@ -293,16 +297,34 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
                 limit(SESSION_HISTORY_LIMIT)
               );
               const snap = await getDocs(q);
-              const list: Session[] = snap.docs.map(
-                (d) => ({ ...d.data(), id: d.id } as Session)
-              );
-              setSessionHistory(list);
+              setSessionHistory(mapSessions(snap.docs));
               sessionsLoadedForUidRef.current = user.uid;
             } catch (err: any) {
-              console.error('Sessions load error:', err);
-              setSessionHistory([]);
-              // Allow retry on next ensureHistoriesLoaded call
-              sessionsLoadedForUidRef.current = null;
+              // Fallback if composite index is missing / not yet built.
+              console.warn(
+                'Sessions indexed query failed; falling back to client limit:',
+                err?.code || err
+              );
+              try {
+                const q = query(
+                  collection(db, 'sessions'),
+                  where('playerIds', 'array-contains', user.uid)
+                );
+                const snap = await getDocs(q);
+                const list = mapSessions(snap.docs)
+                  .sort(
+                    (a, b) =>
+                      new Date(b.dateCreated).getTime() -
+                      new Date(a.dateCreated).getTime()
+                  )
+                  .slice(0, SESSION_HISTORY_LIMIT);
+                setSessionHistory(list);
+                sessionsLoadedForUidRef.current = user.uid;
+              } catch (fallbackErr: any) {
+                console.error('Sessions load error:', fallbackErr);
+                setSessionHistory([]);
+                sessionsLoadedForUidRef.current = null;
+              }
             }
           })()
         );

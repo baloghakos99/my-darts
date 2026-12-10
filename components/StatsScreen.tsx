@@ -84,12 +84,10 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     } else if (activeTab === 'tournaments') {
       void ensureHistoriesLoaded({ tournaments: true });
     } else if (activeTab === 'sessions') {
-      void ensureHistoriesLoaded({
-        sessions: true,
-        force: sessionHistory.length === 0,
-      });
+      // Don't force on empty — a real empty list is valid; failed loads reset the ref.
+      void ensureHistoriesLoaded({ sessions: true });
     }
-  }, [activeTab, ensureHistoriesLoaded, sessionHistory.length]);
+  }, [activeTab, ensureHistoriesLoaded]);
   const [friendProfiles, setFriendProfiles] = useState<any[]>([]);
   const [expandedTournamentId, setExpandedTournamentId] = useState<string | null>(null);
   const [recentTournamentDocs, setRecentTournamentDocs] = useState<Tournament[]>([]);
