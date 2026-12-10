@@ -1,5 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, Crosshair, Radio, Square, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  Camera,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Crosshair,
+  Radio,
+  Square,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { useLiveCamera } from '../context/LiveCameraContext';
 import { BoardCalibration } from '../types';
 import { formatHitLabel } from '../utils/liveSession';
@@ -8,9 +19,11 @@ import {
   mapPointToHit,
 } from '../utils/vision/boardMap';
 import { DartDetector, rgbaToGray } from '../utils/vision/dartDetect';
+import { clientToContainedPoint } from '../utils/vision/videoCoords';
 import { Button } from './Button';
 
 type CalibStep = 'center' | 'outer' | 'sector20' | 'done';
+type MarkPoint = { x: number; y: number };
 
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 4;
@@ -42,6 +55,7 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [hwZoomSupported, setHwZoomSupported] = useState(false);
+  const [markPoint, setMarkPoint] = useState<MarkPoint | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -348,66 +362,131 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
     };
   }, [watching, calibStep, drawOverlay]);
 
-  const handleOverlayClick = async (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const sampleCrosshairPoint = useCallback((): MarkPoint | null => {
     const overlay = overlayRef.current;
-    if (!overlay || calibStep === 'done') return;
-    const rect = overlay.getBoundingClientRect();
-    const scaleX = overlay.width / rect.width;
-    const scaleY = overlay.height / rect.height;
-    const x = (e.clientX - rect.left) * scaleX;
-    const y = (e.clientY - rect.top) * scaleY;
+    const video = videoRef.current;
+    const viewport = viewportRef.current;
+    if (!overlay || !video || !viewport) return null;
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (!vw || !vh) return null;
+    if (overlay.width !== vw) overlay.width = vw;
+    if (overlay.height !== vh) overlay.height = vh;
 
+    const vrect = viewport.getBoundingClientRect();
+    const cx = vrect.left + vrect.width / 2;
+    const cy = vrect.top + vrect.height / 2;
+    return clientToContainedPoint(cx, cy, overlay.getBoundingClientRect(), vw, vh);
+  }, []);
+
+  const applyMarkPoint = useCallback(
+    (point: MarkPoint) => {
+      setMarkPoint(point);
+      setDraftCal((prev) => {
+        if (calibStep === 'center') {
+          const next = { ...prev, cx: point.x, cy: point.y };
+          drawOverlay(next);
+          return next;
+        }
+        if (calibStep === 'outer' && prev.cx != null && prev.cy != null) {
+          const next = {
+            ...prev,
+            outerRadius: Math.hypot(point.x - prev.cx, point.y - prev.cy),
+          };
+          drawOverlay(next);
+          return next;
+        }
+        if (
+          calibStep === 'sector20' &&
+          prev.cx != null &&
+          prev.cy != null &&
+          prev.outerRadius != null
+        ) {
+          let sector20Angle = Math.atan2(point.x - prev.cx, -(point.y - prev.cy));
+          if (sector20Angle < 0) sector20Angle += Math.PI * 2;
+          const next = { ...prev, sector20Angle };
+          drawOverlay(next);
+          return next;
+        }
+        return prev;
+      });
+    },
+    [calibStep, drawOverlay]
+  );
+
+  const markAtCrosshair = () => {
+    const point = sampleCrosshairPoint();
+    if (!point) {
+      setStatusText('Point is outside the video — pan/zoom so the target is under the crosshair');
+      return;
+    }
+    applyMarkPoint(point);
+    setStatusText('Marked — nudge if needed, then Confirm');
+  };
+
+  const nudgeMark = (dx: number, dy: number) => {
+    if (!markPoint) return;
+    applyMarkPoint({ x: markPoint.x + dx, y: markPoint.y + dy });
+  };
+
+  const confirmCalibStep = async () => {
     if (calibStep === 'center') {
-      const next = { ...draftCal, cx: x, cy: y };
-      setDraftCal(next);
+      if (draftCal.cx == null || draftCal.cy == null) {
+        setStatusText('Mark the bull center first');
+        return;
+      }
+      setMarkPoint(null);
       setCalibStep('outer');
-      drawOverlay(next);
+      setStatusText('Zoom to the outer double ring, put it under the crosshair, then Mark');
       return;
     }
-    if (calibStep === 'outer' && draftCal.cx != null && draftCal.cy != null) {
-      const r = Math.hypot(x - draftCal.cx, y - draftCal.cy);
-      const next = { ...draftCal, outerRadius: r };
-      setDraftCal(next);
+    if (calibStep === 'outer') {
+      if (draftCal.outerRadius == null || draftCal.outerRadius < 10) {
+        setStatusText('Mark a point on the outer double ring first');
+        return;
+      }
+      setMarkPoint(null);
       setCalibStep('sector20');
-      drawOverlay(next);
+      setStatusText('Put the middle of the 20 under the crosshair, then Mark');
       return;
     }
+    if (calibStep !== 'sector20') return;
     if (
-      calibStep === 'sector20' &&
-      draftCal.cx != null &&
-      draftCal.cy != null &&
-      draftCal.outerRadius != null
+      draftCal.cx == null ||
+      draftCal.cy == null ||
+      draftCal.outerRadius == null ||
+      draftCal.sector20Angle == null
     ) {
-      const dx = x - draftCal.cx;
-      const dy = y - draftCal.cy;
-      let sector20Angle = Math.atan2(dx, -dy);
-      if (sector20Angle < 0) sector20Angle += Math.PI * 2;
-      const calibration: BoardCalibration = {
-        cx: draftCal.cx,
-        cy: draftCal.cy,
-        outerRadius: draftCal.outerRadius,
-        sector20Angle,
-      };
-      setDraftCal(calibration);
-      calRef.current = calibration;
-      setCalibStep('done');
-      drawOverlay(calibration);
-      await setCalibration(calibration);
-      detectorRef.current.setBaseline(
-        (() => {
-          const canvas = canvasRef.current;
-          const video = videoRef.current;
-          if (!canvas || !video) return { width: 1, height: 1, data: new Uint8ClampedArray(1) };
-          const ctx = canvas.getContext('2d', { willReadFrequently: true });
-          if (!ctx) return { width: 1, height: 1, data: new Uint8ClampedArray(1) };
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-          ctx.drawImage(video, 0, 0);
-          return rgbaToGray(ctx.getImageData(0, 0, canvas.width, canvas.height));
-        })()
-      );
-      setStatusText('Calibrated — watching for darts');
+      setStatusText('Mark the 20 segment first');
+      return;
     }
+
+    const calibration: BoardCalibration = {
+      cx: draftCal.cx,
+      cy: draftCal.cy,
+      outerRadius: draftCal.outerRadius,
+      sector20Angle: draftCal.sector20Angle,
+    };
+    setDraftCal(calibration);
+    calRef.current = calibration;
+    setMarkPoint(null);
+    setCalibStep('done');
+    drawOverlay(calibration);
+    await setCalibration(calibration);
+    detectorRef.current.setBaseline(
+      (() => {
+        const canvas = canvasRef.current;
+        const video = videoRef.current;
+        if (!canvas || !video) return { width: 1, height: 1, data: new Uint8ClampedArray(1) };
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return { width: 1, height: 1, data: new Uint8ClampedArray(1) };
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0);
+        return rgbaToGray(ctx.getImageData(0, 0, canvas.width, canvas.height));
+      })()
+    );
+    setStatusText('Calibrated — watching for darts');
   };
 
   const simulatePropose = async (
@@ -462,11 +541,11 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
 
   const stepHint =
     calibStep === 'center'
-      ? 'Tap the bullseye center'
+      ? '1/3 · Zoom/pan so the bull is under the red crosshair, then Mark'
       : calibStep === 'outer'
-        ? 'Tap a point on the outer double ring'
+        ? '2/3 · Put any point on the outer double ring under the crosshair, then Mark'
         : calibStep === 'sector20'
-          ? 'Tap the center of the 20 segment'
+          ? '3/3 · Put the middle of the 20 under the crosshair, then Mark'
           : 'Calibrated';
 
   return (
@@ -527,12 +606,20 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
           <canvas ref={canvasRef} className="hidden" />
           <canvas
             ref={overlayRef}
-            className="absolute inset-0 w-full h-full object-contain cursor-crosshair"
-            onClick={handleOverlayClick}
+            className="absolute inset-0 w-full h-full object-contain pointer-events-none"
           />
         </div>
+        {watching && calibStep !== 'done' && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+            <div className="relative">
+              <div className="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-red-500/90" />
+              <div className="absolute left-1/2 top-1/2 h-0.5 w-14 -translate-x-1/2 -translate-y-1/2 bg-red-500/90" />
+              <div className="absolute left-1/2 top-1/2 h-14 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-red-500/90" />
+            </div>
+          </div>
+        )}
         {!watching && (
-          <div className="absolute inset-0 flex items-center justify-center bg-slate-950/80 z-10">
+          <div className="absolute inset-0 flex items-center justify-center bg-slate-950/80 z-20">
             <Button onClick={startCamera}>
               <Camera size={16} className="mr-2" /> Open camera
             </Button>
@@ -593,8 +680,10 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
             onClick={() => {
               setCalibStep('center');
               setDraftCal({});
+              setMarkPoint(null);
               calRef.current = null;
               detectorRef.current.reset();
+              setStatusText('Recalibrating — put bull under crosshair, then Mark');
             }}
           >
             Recalibrate
@@ -609,6 +698,51 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
           <span className="ml-auto font-mono text-slate-500">Last: {lastLocalLabel}</span>
         )}
       </div>
+
+      {watching && calibStep !== 'done' && (
+        <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 p-3 space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <Button size="lg" className="flex-1 min-w-[8rem]" onClick={markAtCrosshair}>
+              <Crosshair size={16} className="mr-2" /> Mark
+            </Button>
+            <Button
+              size="lg"
+              variant="primary"
+              className="flex-1 min-w-[8rem]"
+              disabled={!markPoint}
+              onClick={() => void confirmCalibStep()}
+            >
+              Confirm {calibStep === 'sector20' ? '& finish' : '& next'}
+            </Button>
+          </div>
+          {markPoint && (
+            <div className="flex items-center justify-center gap-1">
+              <span className="text-xs text-slate-500 mr-2">Nudge</span>
+              <div className="grid grid-cols-3 gap-1 w-36">
+                <span />
+                <Button size="sm" variant="outline" aria-label="Nudge up" onClick={() => nudgeMark(0, -3)}>
+                  <ChevronUp size={16} />
+                </Button>
+                <span />
+                <Button size="sm" variant="outline" aria-label="Nudge left" onClick={() => nudgeMark(-3, 0)}>
+                  <ChevronLeft size={16} />
+                </Button>
+                <Button size="sm" variant="ghost" disabled className="opacity-40 text-[10px] font-mono">
+                  3px
+                </Button>
+                <Button size="sm" variant="outline" aria-label="Nudge right" onClick={() => nudgeMark(3, 0)}>
+                  <ChevronRight size={16} />
+                </Button>
+                <span />
+                <Button size="sm" variant="outline" aria-label="Nudge down" onClick={() => nudgeMark(0, 3)}>
+                  <ChevronDown size={16} />
+                </Button>
+                <span />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {liveSession.proposal?.status === 'pending' && (
         <div className="rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-3 py-2 text-sm">
