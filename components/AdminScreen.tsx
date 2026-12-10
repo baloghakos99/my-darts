@@ -13,6 +13,7 @@ import {
   yesterdayLocalYmd,
 } from '../utils/sessionStats';
 import { recalculateAllBotStats } from '../utils/botStats';
+import { fetchUserProfilesByIds, friendIdsKey } from '../utils/userProfiles';
 
 type FriendProfile = {
   id: string;
@@ -53,12 +54,11 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ setView }) => {
     backfillingBots ||
     creatingRetroSession;
 
-  const myActiveFriendIds = useMemo(() => {
-    const friends = userProfile?.friends ?? [];
-    return friends
-      .filter((f: { status: string }) => f.status === 'active')
-      .map((f: { userId: string }) => f.userId as string);
-  }, [userProfile?.friends]);
+  const myActiveFriendIdsKey = friendIdsKey(userProfile?.friends, 'active');
+  const myActiveFriendIds = useMemo(
+    () => (myActiveFriendIdsKey ? myActiveFriendIdsKey.split(',') : []),
+    [myActiveFriendIdsKey]
+  );
 
   const loadFriendProfiles = useCallback(async () => {
     if (myActiveFriendIds.length === 0) {
@@ -67,12 +67,9 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ setView }) => {
     }
     setLoadingFriends(true);
     try {
-      const snaps = await Promise.all(
-        myActiveFriendIds.map((uid) => getDoc(doc(db, 'users', uid)))
-      );
-      const profiles = snaps
-        .filter((s) => s.exists())
-        .map((s) => ({ id: s.id, ...s.data() } as FriendProfile));
+      const profiles = (await fetchUserProfilesByIds(
+        myActiveFriendIds
+      )) as FriendProfile[];
       profiles.sort((a, b) =>
         (a.username || a.email || a.id).localeCompare(b.username || b.email || b.id)
       );

@@ -17,8 +17,6 @@ import {
   ReferenceLine,
   ReferenceArea,
 } from 'recharts';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../firebase';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { Button } from './Button';
@@ -28,6 +26,7 @@ import {
   tournamentResultSeries,
   uniqueLabelsForSeries,
 } from '../utils/tournamentResults';
+import { fetchUserProfilesByIds, friendIdsKey } from '../utils/userProfiles';
 import { fetchH2hDoc, H2hDoc, winsForPlayer } from '../utils/h2h';
 
 interface FriendStatsScreenProps {
@@ -85,30 +84,32 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
     return () => mql.removeListener(onChange);
   }, []);
 
+  const theirActiveFriendIdsKey = useMemo(() => {
+    const key = friendIdsKey(friendProfile?.friends, 'active');
+    if (!key || !friendId) return key;
+    return key
+      .split(',')
+      .filter((id) => id !== friendId)
+      .join(',');
+  }, [friendProfile?.friends, friendId]);
+
   useEffect(() => {
     let cancelled = false;
     const loadTheirFriends = async () => {
-      const activeFriends = (friendProfile?.friends || []).filter(
-        (f: any) => f.status === 'active' && f.userId !== friendId
-      );
-      if (!activeFriends.length) {
+      if (!theirActiveFriendIdsKey) {
         if (!cancelled) setTheirFriendProfiles([]);
         return;
       }
-      const profiles = await Promise.all(
-        activeFriends.map((f: any) =>
-          getDoc(doc(db, 'users', f.userId)).then((s) =>
-            s.exists() ? { id: s.id, ...s.data() } : null
-          )
-        )
+      const profiles = await fetchUserProfilesByIds(
+        theirActiveFriendIdsKey.split(',')
       );
-      if (!cancelled) setTheirFriendProfiles(profiles.filter(Boolean) as any[]);
+      if (!cancelled) setTheirFriendProfiles(profiles as any[]);
     };
     loadTheirFriends();
     return () => {
       cancelled = true;
     };
-  }, [friendProfile?.friends, friendId]);
+  }, [theirActiveFriendIdsKey]);
 
   useEffect(() => {
     if (!friendId || theirFriendProfiles.length === 0) {

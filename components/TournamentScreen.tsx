@@ -5,8 +5,6 @@ import { GameMode, MatchSummary, TournamentFormat, TournamentStage } from '../ty
 import { Button } from './Button';
 import { Trophy, Play, CheckCircle2, Calendar, Trash2, Crown, ArrowLeftRight, GripVertical } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../firebase';
 import {
   applyStandingOrderOverride,
   assignCompetitionPlaces,
@@ -16,6 +14,7 @@ import {
   findPodiumCircularTies,
 } from '../utils/leagueStandings';
 import { computeX01TurnAverages } from '../utils/x01Averages';
+import { fetchUserProfilesByIds } from '../utils/userProfiles';
 
 const computeX01TurnAveragesForSummary = (summary: MatchSummary, playerId: string) => {
   if (!summary.history || summary.mode === GameMode.CRICKET) {
@@ -53,22 +52,23 @@ export const TournamentScreen: React.FC = () => {
     void ensureHistoriesLoaded({ matches: true });
   }, [ensureHistoriesLoaded]);
 
+  // Re-fetch only when tournament roster changes — not on every standings/match update.
+  const tournamentId = activeTournament?.id ?? null;
+  const tournamentPlayerIdsKey = activeTournament?.playerIds?.join(',') ?? '';
+
   useEffect(() => {
     const fetchProfiles = async () => {
-      if (!activeTournament?.playerIds) {
+      if (!tournamentId || !tournamentPlayerIdsKey) {
         setParticipantProfiles([]);
         return;
       }
-      const playerIds = activeTournament.playerIds;
-      const promises = playerIds.map(id => getDoc(doc(db, 'users', id)));
-      const snaps = await Promise.all(promises);
-      const profiles = snaps
-        .filter(s => s.exists())
-        .map(s => ({ id: s.id, ...s.data() }));
+      const profiles = await fetchUserProfilesByIds(
+        tournamentPlayerIdsKey.split(',')
+      );
       setParticipantProfiles(profiles);
     };
     fetchProfiles();
-  }, [activeTournament]);
+  }, [tournamentId, tournamentPlayerIdsKey]);
 
   useEffect(() => {
     setSelectedStandingsPlayerId(null);

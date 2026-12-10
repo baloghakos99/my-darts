@@ -26,6 +26,7 @@ import { calculateTurnResult } from '../utils/turnResult';
 import { computeX01TurnAverages, getTurnScore } from '../utils/x01Averages';
 import { generateNextKnockoutRoundIfNeeded } from '../utils/knockoutBracket';
 import { getBotAvgBand, isBotPlayerId } from '../types';
+import { fetchUserProfilesByIds } from '../utils/userProfiles';
 
 // Firebase Imports
 import { db } from '../firebase';
@@ -285,21 +286,16 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         tasks.push(
           (async () => {
             try {
-              // array-contains only (auto-indexed); sort + limit on client to avoid
-              // requiring a composite index that may not be deployed yet.
               const q = query(
                 collection(db, 'sessions'),
-                where('playerIds', 'array-contains', user.uid)
+                where('playerIds', 'array-contains', user.uid),
+                orderBy('dateCreated', 'desc'),
+                limit(SESSION_HISTORY_LIMIT)
               );
               const snap = await getDocs(q);
-              const list: Session[] = snap.docs
-                .map((d) => ({ ...d.data(), id: d.id } as Session))
-                .sort(
-                  (a, b) =>
-                    new Date(b.dateCreated).getTime() -
-                    new Date(a.dateCreated).getTime()
-                )
-                .slice(0, SESSION_HISTORY_LIMIT);
+              const list: Session[] = snap.docs.map(
+                (d) => ({ ...d.data(), id: d.id } as Session)
+              );
               setSessionHistory(list);
               sessionsLoadedForUidRef.current = user.uid;
             } catch (err: any) {
@@ -318,41 +314,46 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     }
   }, [user]);
 
-  // Fetch player profiles for the active match
+  // Fetch player profiles once per match roster — not on every dart/setActiveMatch.
+  const activeMatchId = activeMatch?.id ?? null;
+  const activeMatchPlayerIdsKey =
+    activeMatch?.players.map((p) => p.playerId).join(',') ?? '';
+  const activeMatchRef = useRef(activeMatch);
+  activeMatchRef.current = activeMatch;
+
   useEffect(() => {
     const fetchProfiles = async () => {
-      if (!activeMatch) {
+      const match = activeMatchRef.current;
+      if (!activeMatchId || !match) {
         setMatchPlayerProfiles([]);
         return;
       }
-      const playerIds = activeMatch.players.map(p => p.playerId);
-      const promises = playerIds.map(id => {
-        // Guest / bot players are not in the users collection
-        if (id.startsWith('guest_') || isBotPlayerId(id)) {
-          return Promise.resolve(null);
-        }
-        return getDoc(doc(db, 'users', id));
-      });
-      const snaps = await Promise.all(promises);
-      const profiles = snaps
-        .map((s, index) => {
-          if (s === null) {
-            const localPlayer = activeMatch.players.find(p => p.playerId === playerIds[index]) as any;
-            const isBot = isBotPlayerId(playerIds[index]);
-            return {
-              id: playerIds[index],
-              username: localPlayer?.username || (isBot ? 'Bot' : 'Guest'),
-              isGuest: true,
-              isBot,
-            };
-          }
-          if (s.exists()) return { id: s.id, ...s.data() };
-          return null;
-        }).filter(Boolean);
+      const playerIds = match.players.map((p) => p.playerId);
+      const persistedIds = playerIds.filter(
+        (id) => !id.startsWith('guest_') && !isBotPlayerId(id)
+      );
+      const loaded = await fetchUserProfilesByIds(persistedIds);
+      const byId = new Map(loaded.map((p) => [p.id, p]));
+      const profiles = playerIds
+        .map((id) => {
+          const fromDb = byId.get(id);
+          if (fromDb) return fromDb;
+          const localPlayer = match.players.find(
+            (p) => p.playerId === id
+          ) as any;
+          const isBot = isBotPlayerId(id);
+          return {
+            id,
+            username: localPlayer?.username || (isBot ? 'Bot' : 'Guest'),
+            isGuest: true,
+            isBot,
+          };
+        })
+        .filter(Boolean);
       setMatchPlayerProfiles(profiles);
     };
     fetchProfiles();
-  }, [activeMatch]);
+  }, [activeMatchId, activeMatchPlayerIdsKey]);
 
   // --- Local Persistence for Active Games ---
   useEffect(() => {

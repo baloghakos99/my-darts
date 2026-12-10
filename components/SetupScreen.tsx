@@ -12,9 +12,8 @@ import {
 } from '../utils/playerRanking';
 import { Button } from './Button';
 import { Users, Trophy, Plus, Trash2, Medal, Target, Zap, Scale, UserPlus, X, GripVertical, Crown, Bot } from 'lucide-react';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../firebase';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
+import { fetchUserProfilesByIds, friendIdsKey } from '../utils/userProfiles';
 
 export const SetupScreen: React.FC = () => {
   const { userProfile } = useAuth();
@@ -50,22 +49,20 @@ export const SetupScreen: React.FC = () => {
   const [cupSeedOrder, setCupSeedOrder] = useState<string[]>([]);
   const [cupSeedManual, setCupSeedManual] = useState(false);
 
+  const activeFriendIdsKey = friendIdsKey(userProfile?.friends, 'active');
+
   useEffect(() => {
     const fetchFriendProfiles = async () => {
-      if (!userProfile?.friends) {
+      if (!activeFriendIdsKey) {
         setFriendProfiles([]);
         return;
       }
-
-      const activeFriends = userProfile.friends.filter((f: any) => f.status === 'active');
-      const uids = activeFriends.map((f: any) => f.userId);
-      const promises = uids.map((uid: string) => getDoc(doc(db, 'users', uid)).then(s => s.exists() ? { id: s.id, ...s.data() } : null));
-      const res = await Promise.all(promises);
-      setFriendProfiles(res.filter(Boolean) as any[]);
+      const profiles = await fetchUserProfilesByIds(activeFriendIdsKey.split(','));
+      setFriendProfiles(profiles as any[]);
     };
 
     fetchFriendProfiles();
-  }, [userProfile]);
+  }, [activeFriendIdsKey]);
 
   // Automatically add the logged-in user to the match when their profile loads
   useEffect(() => {

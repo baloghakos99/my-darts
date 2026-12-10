@@ -27,6 +27,7 @@ import {
   sessionPairRowsFromAgg,
   sessionPlayerRow,
 } from '../utils/sessionStats';
+import { fetchUserProfilesByIds, friendIdsKey } from '../utils/userProfiles';
 import { Button } from './Button';
 
 export type StatsTab = 'overview' | 'h2h' | 'tournaments' | 'sessions';
@@ -60,14 +61,6 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
   const { userProfile } = useAuth();
   const { isDarkMode } = useTheme();
 
-  useEffect(() => {
-    void ensureHistoriesLoaded({
-      matches: true,
-      tournaments: true,
-      sessions: true,
-    });
-  }, [ensureHistoriesLoaded]);
-
   const chartColors = {
     tick: isDarkMode ? '#94a3b8' : '#64748b',
     cursor: isDarkMode ? '#1e293b' : '#f1f5f9',
@@ -84,13 +77,18 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     if (controlledTab === undefined) setInternalTab(tab);
   };
 
-  // Retry sessions load when opening the tab (covers failed index query / empty cache)
+  // Load heavy history only for the tab that needs it (overview uses aggregates).
   useEffect(() => {
-    if (activeTab !== 'sessions') return;
-    void ensureHistoriesLoaded({
-      sessions: true,
-      force: sessionHistory.length === 0,
-    });
+    if (activeTab === 'h2h') {
+      void ensureHistoriesLoaded({ matches: true });
+    } else if (activeTab === 'tournaments') {
+      void ensureHistoriesLoaded({ tournaments: true });
+    } else if (activeTab === 'sessions') {
+      void ensureHistoriesLoaded({
+        sessions: true,
+        force: sessionHistory.length === 0,
+      });
+    }
   }, [activeTab, ensureHistoriesLoaded, sessionHistory.length]);
   const [friendProfiles, setFriendProfiles] = useState<any[]>([]);
   const [expandedTournamentId, setExpandedTournamentId] = useState<string | null>(null);
@@ -131,22 +129,20 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     if (controlledH2hPlayer2 === undefined) setInternalH2hPlayer2(id);
   };
 
+  const activeFriendIdsKey = friendIdsKey(userProfile?.friends, 'active');
+
   useEffect(() => {
     const fetchFriendProfiles = async () => {
-      if (!userProfile?.friends) {
+      if (!activeFriendIdsKey) {
         setFriendProfiles([]);
         return;
       }
-
-      const activeFriends = userProfile.friends.filter((f: any) => f.status === 'active');
-      const uids = activeFriends.map((f: any) => f.userId);
-      const promises = uids.map((uid: string) => getDoc(doc(db, 'users', uid)).then(s => s.exists() ? { id: s.id, ...s.data() } : null));
-      const res = await Promise.all(promises);
-      setFriendProfiles(res.filter(Boolean) as any[]);
+      const profiles = await fetchUserProfilesByIds(activeFriendIdsKey.split(','));
+      setFriendProfiles(profiles as any[]);
     };
 
     fetchFriendProfiles();
-  }, [userProfile]);
+  }, [activeFriendIdsKey]);
 
   // Last 5 finished tournaments (full docs) for the expand/standings list.
   // Prefer IDs from tournamentResults so the list works without loading the whole collection.

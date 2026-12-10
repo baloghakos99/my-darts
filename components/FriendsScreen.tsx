@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Button } from './Button';
 import { Trash2, RefreshCw, ChevronRight } from 'lucide-react';
+import { fetchUserProfilesByIds, friendIdsKey } from '../utils/userProfiles';
 
 interface FriendsScreenProps {
   onViewFriendStats?: (friendProfile: any) => void;
@@ -19,34 +20,26 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({ onViewFriendStats 
   const [incomingProfiles, setIncomingProfiles] = useState<any[]>([]);
   const [friendsProfiles, setFriendsProfiles] = useState<any[]>([]);
 
+  const pendingIdsKey = friendIdsKey(userProfile?.friends, 'pending');
+  const incomingIdsKey = friendIdsKey(userProfile?.friends, 'requested');
+  const activeIdsKey = friendIdsKey(userProfile?.friends, 'active');
+
   const fetchAllProfiles = useCallback(async () => {
-    const fetchProfiles = async (friendObjects: any[], setProfiles: React.Dispatch<React.SetStateAction<any[]>>) => {
-        if (!friendObjects || friendObjects.length === 0) {
-            setProfiles([]);
-            return;
-        }
-        const uids = friendObjects.map(f => f.userId);
-        const promises = uids.map((uid: string) => getDoc(doc(db, 'users', uid)).then(s => s.exists() ? { id: s.id, ...s.data() } : null));
-        const res = await Promise.all(promises);
-        setProfiles(res.filter(Boolean) as any[]);
+    const load = async (idsKey: string, setProfiles: React.Dispatch<React.SetStateAction<any[]>>) => {
+      if (!idsKey) {
+        setProfiles([]);
+        return;
+      }
+      const profiles = await fetchUserProfilesByIds(idsKey.split(','));
+      setProfiles(profiles as any[]);
     };
 
-    if (userProfile?.friends) {
-      const pending = userProfile.friends.filter((f: any) => f.status === 'pending');
-      const incoming = userProfile.friends.filter((f: any) => f.status === 'requested');
-      const activeFriends = userProfile.friends.filter((f: any) => f.status === 'active');
-
-      await Promise.all([
-        fetchProfiles(pending, setPendingProfiles),
-        fetchProfiles(incoming, setIncomingProfiles),
-        fetchProfiles(activeFriends, setFriendsProfiles)
-      ]);
-    } else {
-      setPendingProfiles([]);
-      setIncomingProfiles([]);
-      setFriendsProfiles([]);
-    }
-  }, [userProfile]);
+    await Promise.all([
+      load(pendingIdsKey, setPendingProfiles),
+      load(incomingIdsKey, setIncomingProfiles),
+      load(activeIdsKey, setFriendsProfiles),
+    ]);
+  }, [pendingIdsKey, incomingIdsKey, activeIdsKey]);
 
   useEffect(() => {
     fetchAllProfiles();
