@@ -4,6 +4,8 @@ import { Button } from './Button';
 import { useGame } from '../context/GameContext';
 import { MatchFinishedScreen } from './MatchFinishedScreen';
 import { GameHeader } from './GameHeader';
+import { CameraPairPanel } from './CameraPairPanel';
+import { CameraProposalBar } from './CameraProposalBar';
 import { WinnerOnlyMatchPicker } from './WinnerOnlyMatchPicker';
 
 export const GameScreenCricket: React.FC = () => {
@@ -120,6 +122,8 @@ export const GameScreenCricket: React.FC = () => {
         quitGame={quitGame}
         turnTotal={activeMatch.currentTurnHits.reduce((sum, h) => sum + (h.value * h.multiplier), 0)}
       />
+      <CameraPairPanel />
+      <CameraProposalBar />
 
       {/* Current Turn Feedback */}
       <div className="flex flex-col items-center justify-center my-2 min-h-[24px]">

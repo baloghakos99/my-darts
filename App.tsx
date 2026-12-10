@@ -1,12 +1,13 @@
 
 import React, { useState } from 'react';
 import { GameProvider, useGame } from './context/GameContext';
+import { LiveCameraProvider } from './context/LiveCameraContext';
 import { SetupScreen } from './components/SetupScreen';
 import { GameScreen } from './components/GameScreen';
 import { StatsScreen, StatsTab } from './components/StatsScreen';
 import { FriendStatsScreen } from './components/FriendStatsScreen';
 import { TournamentScreen } from './components/TournamentScreen';
-import { LayoutGrid, Play, BarChart2, Trophy, LogOut, User as UserIcon, Settings } from 'lucide-react';
+import { LayoutGrid, Play, BarChart2, Trophy, User as UserIcon, Camera } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import AuthScreen from './components/AuthScreen';
@@ -17,9 +18,10 @@ import AdminScreen from './components/AdminScreen';
 import { GameScreen2 } from './components/GameScreen2';
 import { GameScreen3 } from './components/GameScreen3';
 import { GameScreenCricket } from './components/GameScreenCricket';
+import { CameraCompanionScreen } from './components/CameraCompanionScreen';
 import { UpdatePrompt } from './components/UpdatePrompt';
 
-type View = 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends' | 'settings' | 'friendStats' | 'admin';
+type View = 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends' | 'settings' | 'friendStats' | 'admin' | 'camera';
 
 const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ view, setView }) => {
   const { activeMatch, activeTournament, resumeMatch } = useGame();
@@ -32,17 +34,18 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
   const [h2hPlayer1, setH2hPlayer1] = useState('');
   const [h2hPlayer2, setH2hPlayer2] = useState('');
 
-  // Auto-switch logic
+  // Auto-switch logic — never steal focus from camera companion
   React.useEffect(() => {
+      if (view === 'camera') return;
       if (activeMatch && !activeMatch.isFinished) {
           setView('game');
       } else if (activeTournament && !activeMatch) {
           setView('tournament');
       }
-  }, [activeMatch, activeTournament]);
+  }, [activeMatch, activeTournament, view, setView]);
 
   React.useEffect(() => {
-    if (view === 'admin' && !isSuperAdmin) {
+    if ((view === 'admin' || view === 'camera') && !isSuperAdmin) {
       setView('setup');
     }
   }, [view, isSuperAdmin, setView]);
@@ -117,6 +120,10 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
       if (!isSuperAdmin) return <SetupScreen />;
       return <AdminScreen setView={setView} />;
     }
+    if (view === 'camera') {
+      if (!isSuperAdmin) return <SetupScreen />;
+      return <CameraCompanionScreen onBack={() => setView('setup')} />;
+    }
     return <SetupScreen />;
   };
 
@@ -165,6 +172,15 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
           <BarChart2 size={20} />
           Stats
         </button>
+        {isSuperAdmin && (
+          <button
+            onClick={() => setView('camera')}
+            className={`flex flex-col items-center gap-1 text-xs font-medium ${view === 'camera' ? 'text-green-600' : 'text-slate-400 dark:text-slate-500'}`}
+          >
+            <Camera size={20} />
+            Camera
+          </button>
+        )}
         <button onClick={() => setView('profile')} className="flex flex-col items-center gap-1 text-xs font-medium text-slate-400 dark:text-slate-500"> 
           <UserIcon size={20} />
           Profile
@@ -186,6 +202,9 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
               <button onClick={() => setView('game')} className={`font-medium hover:text-green-600 ${view === 'game' ? 'text-green-600' : 'text-slate-500 dark:text-slate-400'}`}>Current Match</button>
             )}
             <button onClick={() => setView('stats')} className={`font-medium hover:text-green-600 ${view === 'stats' ? 'text-green-600' : 'text-slate-500 dark:text-slate-400'}`}>Statistics</button>
+            {isSuperAdmin && (
+              <button onClick={() => setView('camera')} className={`font-medium hover:text-green-600 ${view === 'camera' ? 'text-green-600' : 'text-slate-500 dark:text-slate-400'}`}>Camera</button>
+            )}
             <button onClick={() => setView('profile')} className="font-medium text-slate-500 dark:text-slate-400 hover:text-green-600">Profile</button>
             <button onClick={() => setView('friends')} className="font-medium text-slate-500 dark:text-slate-400 hover:text-green-600">Friends</button>
             <button onClick={signOut} className="font-medium text-slate-500 dark:text-slate-400 hover:text-red-600">Sign out</button>
@@ -215,7 +234,9 @@ const AuthGate: React.FC = () => {
   // }
   return (
     <GameProvider setView={setView}>
-      <AppContent view={view} setView={setView} />
+      <LiveCameraProvider>
+        <AppContent view={view} setView={setView} />
+      </LiveCameraProvider>
     </GameProvider>
   );
 };
