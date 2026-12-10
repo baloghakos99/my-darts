@@ -11,7 +11,7 @@ import {
   rankPlayersByRecentWinRate,
 } from '../utils/playerRanking';
 import { Button } from './Button';
-import { Users, Trophy, Plus, Trash2, Medal, Target, Zap, Scale, UserPlus, X, GripVertical, Crown, Bot, Camera } from 'lucide-react';
+import { Users, Trophy, Plus, Trash2, Medal, Target, Zap, Scale, UserPlus, X, GripVertical, Crown, Bot } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
@@ -22,7 +22,6 @@ export const SetupScreen: React.FC = () => {
     startMatch, createTournament, matchHistory, exportData,
     activeSession,
     ensureHistoriesLoaded,
-    setView,
     setupPlayers: matchPlayers, setSetupPlayers: setMatchPlayers,
     setupMode: mode, setSetupMode: setMode,
     setupCheckoutMode: checkoutMode, setSetupCheckoutMode: setCheckoutMode,
@@ -315,17 +314,6 @@ export const SetupScreen: React.FC = () => {
     <div className="max-w-md mx-auto p-6 space-y-6 pb-20">
       <div className="text-center space-y-2 relative">
         <h1 className="text-4xl font-bold text-green-800 dark:text-green-400 font-[Roboto_Slab]">DartCounter Pro</h1>
-        {userProfile?.isSuperAdmin === true && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="mt-2"
-            onClick={() => setView('camera')}
-          >
-            <Camera size={14} className="mr-1.5" />
-            Camera companion
-          </Button>
-        )}
       </div>
 
       {hasActiveSession && (

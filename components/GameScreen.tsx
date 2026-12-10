@@ -9,8 +9,6 @@ import { MatchFinishedScreen } from './MatchFinishedScreen';
 import { GameHeader } from './GameHeader';
 import { CheckoutSuggestion } from './CheckoutSuggestion';
 import { WinnerOnlyMatchPicker } from './WinnerOnlyMatchPicker';
-import { CameraPairPanel } from './CameraPairPanel';
-import { CameraProposalBar } from './CameraProposalBar';
 
 export const GameScreen: React.FC = () => {
   const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder, selectWinnerOnly, playBotTurn } = useGame();
@@ -171,8 +169,6 @@ export const GameScreen: React.FC = () => {
         quitGame={quitGame}
         turnTotal={activeMatch.currentTurnHits.reduce((sum, h) => sum + (h.value * h.multiplier), 0)}
       />
-      <CameraPairPanel />
-      <CameraProposalBar />
 
       {/* Scoreboard */}
       <ScoreboardX01 players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} playerAverages={playerAverages} />

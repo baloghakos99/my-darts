@@ -7,8 +7,6 @@ import { checkX01Bust } from '../utils/scoring';
 import { useGame } from '../context/GameContext';
 import { MatchFinishedScreen } from './MatchFinishedScreen';
 import { GameHeader } from './GameHeader';
-import { CameraPairPanel } from './CameraPairPanel';
-import { CameraProposalBar } from './CameraProposalBar';
 import { useAuth } from '../context/AuthContext';
 import { CheckoutSuggestion } from './CheckoutSuggestion';
 import { WinnerOnlyMatchPicker } from './WinnerOnlyMatchPicker';
@@ -195,8 +193,6 @@ export const GameScreen2: React.FC = () => {
         quitGame={quitGame}
         turnTotal={activeMatch.currentTurnHits.reduce((sum, h) => sum + (h.value * h.multiplier), 0)}
       />
-      <CameraPairPanel />
-      <CameraProposalBar />
 
       {/* X01 View Mode Switcher */}
       <div className="flex justify-center mb-3">
