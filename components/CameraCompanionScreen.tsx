@@ -32,7 +32,9 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
   const [calibStep, setCalibStep] = useState<CalibStep>('center');
   const [draftCal, setDraftCal] = useState<Partial<BoardCalibration>>({});
   const [statusText, setStatusText] = useState('Idle');
+  const [debugText, setDebugText] = useState('');
   const [lastLocalLabel, setLastLocalLabel] = useState<string | null>(null);
+  const [lastTip, setLastTip] = useState<{ x: number; y: number } | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -42,6 +44,13 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
   const detectorRef = useRef(new DartDetector());
   const calRef = useRef<BoardCalibration | null>(null);
   const pendingBlockRef = useRef(false);
+  const proposeHitRef = useRef(proposeHit);
+  const statusTickRef = useRef(0);
+  const lastTipRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    proposeHitRef.current = proposeHit;
+  }, [proposeHit]);
 
   const isCameraRole = role === 'camera' && liveSession && liveSession.status !== 'ended';
 
@@ -139,11 +148,22 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
       ctx.font = 'bold 16px sans-serif';
       ctx.fillText('20', x2 + 4, y2);
     }
+
+    const tip = lastTipRef.current;
+    if (tip) {
+      ctx.strokeStyle = 'rgba(239,68,68,0.95)';
+      ctx.fillStyle = 'rgba(239,68,68,0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
   }, []);
 
   useEffect(() => {
     drawOverlay(draftCal);
-  }, [draftCal, drawOverlay, watching]);
+  }, [draftCal, drawOverlay, watching, lastTip]);
 
   const startCamera = async () => {
     setStreamError(null);
@@ -169,58 +189,78 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
     }
   };
 
-  const loopDetect = useCallback(() => {
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    const cal = calRef.current;
-    if (!video || !canvas || !cal || video.readyState < 2) {
-      rafRef.current = requestAnimationFrame(loopDetect);
-      return;
-    }
-
-    const w = video.videoWidth;
-    const h = video.videoHeight;
-    if (canvas.width !== w) canvas.width = w;
-    if (canvas.height !== h) canvas.height = h;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) {
-      rafRef.current = requestAnimationFrame(loopDetect);
-      return;
-    }
-
-    ctx.drawImage(video, 0, 0, w, h);
-    const imageData = ctx.getImageData(0, 0, w, h);
-    const gray = rgbaToGray(imageData);
-    const detection = detectorRef.current.push(gray, cal.cx, cal.cy);
-    setStatusText(`Watching (${detectorRef.current.getPhase()})`);
-
-    if (detection && !pendingBlockRef.current) {
-      const mapped = mapPointToHit(detection.x, detection.y, cal);
-      const confidence = confidenceForMappedHit(mapped);
-      const hit = {
-        value: mapped.value,
-        multiplier: mapped.multiplier,
-        isBull: mapped.isBull,
-      };
-      setLastLocalLabel(formatHitLabel(hit));
-      void proposeHit(hit, confidence, { x: detection.x, y: detection.y }).then((ok) => {
-        setStatusText(ok ? `Proposed ${formatHitLabel(hit)}` : 'Waiting for scorer…');
-      });
-    }
-
-    drawOverlay(cal);
-    rafRef.current = requestAnimationFrame(loopDetect);
-  }, [drawOverlay, proposeHit]);
-
   useEffect(() => {
     if (!watching || calibStep !== 'done' || !calRef.current) return;
-    detectorRef.current.reset();
-    rafRef.current = requestAnimationFrame(loopDetect);
+
+    let cancelled = false;
+
+    const tick = () => {
+      if (cancelled) return;
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      const cal = calRef.current;
+      if (!video || !canvas || !cal || video.readyState < 2) {
+        rafRef.current = requestAnimationFrame(tick);
+        return;
+      }
+
+      const w = video.videoWidth;
+      const h = video.videoHeight;
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) {
+        rafRef.current = requestAnimationFrame(tick);
+        return;
+      }
+
+      ctx.drawImage(video, 0, 0, w, h);
+      const gray = rgbaToGray(ctx.getImageData(0, 0, w, h));
+      const detection = detectorRef.current.push(gray, cal.cx, cal.cy);
+      const dbg = detectorRef.current.getDebug();
+
+      statusTickRef.current += 1;
+      if (statusTickRef.current % 8 === 0) {
+        setDebugText(
+          `${dbg.phase} · motion ${dbg.frameDelta} · boardΔ ${dbg.baselineDelta}`
+        );
+        drawOverlay(cal);
+      }
+
+      if (detection && !pendingBlockRef.current) {
+        lastTipRef.current = { x: detection.x, y: detection.y };
+        setLastTip({ x: detection.x, y: detection.y });
+        const mapped = mapPointToHit(detection.x, detection.y, cal);
+        const confidence = confidenceForMappedHit(mapped);
+        const hit = {
+          value: mapped.value,
+          multiplier: mapped.multiplier,
+          isBull: mapped.isBull,
+        };
+        const label = formatHitLabel(hit);
+        setLastLocalLabel(label);
+        setStatusText(`Detected ${label} — sending…`);
+        drawOverlay(cal);
+        void proposeHitRef.current(hit, confidence, { x: detection.x, y: detection.y }).then((ok) => {
+          setStatusText(
+            ok
+              ? `Proposed ${label} — confirm on scorer`
+              : `Detected ${label} but send failed (rules/network?)`
+          );
+        });
+      }
+
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+
     return () => {
+      cancelled = true;
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     };
-  }, [watching, calibStep, loopDetect]);
+  }, [watching, calibStep, drawOverlay]);
 
   const handleOverlayClick = async (e: React.MouseEvent<HTMLCanvasElement>) => {
     const overlay = overlayRef.current;
@@ -352,6 +392,9 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
             Companion · {liveSession.pairCode}
           </h1>
           <p className="text-xs text-slate-500">{statusText}</p>
+          {debugText && (
+            <p className="text-[11px] font-mono text-slate-400">{debugText}</p>
+          )}
         </div>
         <div className="flex gap-2">
           <Button variant="ghost" size="sm" onClick={onBack}>

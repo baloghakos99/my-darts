@@ -82,9 +82,9 @@ export type DetectorPhase = 'idle' | 'motion' | 'settle';
 export type DartDetectorConfig = {
   /** Diff luminance threshold 0–255 */
   threshold: number;
-  /** Min changed pixels to start motion */
+  /** Min consecutive-frame changed pixels to start motion */
   minMotionPixels: number;
-  /** Max changed pixels while "settled" (noise floor) */
+  /** Max consecutive-frame changed pixels while "settled" */
   settleMaxPixels: number;
   /** Consecutive settle frames after motion before emitting */
   settleFrames: number;
@@ -93,22 +93,35 @@ export type DartDetectorConfig = {
 };
 
 export const DEFAULT_DETECTOR_CONFIG: DartDetectorConfig = {
-  threshold: 28,
-  minMotionPixels: 80,
-  settleMaxPixels: 40,
-  settleFrames: 4,
-  cooldownFrames: 12,
+  threshold: 22,
+  minMotionPixels: 60,
+  settleMaxPixels: 45,
+  settleFrames: 5,
+  cooldownFrames: 18,
+};
+
+export type DetectorDebug = {
+  phase: DetectorPhase;
+  /** Consecutive-frame motion amount */
+  frameDelta: number;
+  /** Pixels different from stable board baseline */
+  baselineDelta: number;
 };
 
 /**
- * Stateful dart-landed detector: idle → motion → settle → emit tip → cooldown.
+ * Dart-landed detector.
+ *
+ * Motion / settle uses consecutive frames (hand + flying dart cause flicker).
+ * Tip location uses baseline vs current (dart that stayed in the board).
+ * After emit, baseline advances to the new board state (with darts in it).
  */
 export class DartDetector {
   private baseline: GrayFrame | null = null;
+  private prev: GrayFrame | null = null;
   private phase: DetectorPhase = 'idle';
   private settleCount = 0;
   private cooldown = 0;
-  private lastMotionTip: DartDetection | null = null;
+  private lastDebug: DetectorDebug = { phase: 'idle', frameDelta: 0, baselineDelta: 0 };
   readonly config: DartDetectorConfig;
 
   constructor(config: Partial<DartDetectorConfig> = {}) {
@@ -117,22 +130,27 @@ export class DartDetector {
 
   reset(): void {
     this.baseline = null;
+    this.prev = null;
     this.phase = 'idle';
     this.settleCount = 0;
     this.cooldown = 0;
-    this.lastMotionTip = null;
+    this.lastDebug = { phase: 'idle', frameDelta: 0, baselineDelta: 0 };
   }
 
   setBaseline(frame: GrayFrame): void {
     this.baseline = frame;
+    this.prev = frame;
     this.phase = 'idle';
     this.settleCount = 0;
     this.cooldown = 0;
-    this.lastMotionTip = null;
   }
 
   getPhase(): DetectorPhase {
     return this.phase;
+  }
+
+  getDebug(): DetectorDebug {
+    return this.lastDebug;
   }
 
   /**
@@ -141,62 +159,83 @@ export class DartDetector {
   push(frame: GrayFrame, cx: number, cy: number): DartDetection | null {
     if (!this.baseline) {
       this.baseline = frame;
+      this.prev = frame;
       return null;
     }
 
-    if (this.cooldown > 0) {
-      this.cooldown--;
-      if (this.cooldown === 0) {
-        this.baseline = frame;
-        this.phase = 'idle';
-      }
+    if (!this.prev) {
+      this.prev = frame;
       return null;
     }
 
-    const diff = absDiff(this.baseline, frame);
-    if (!diff) {
+    const frameDiff = absDiff(this.prev, frame);
+    const baselineDiff = absDiff(this.baseline, frame);
+    this.prev = frame;
+
+    if (!frameDiff || !baselineDiff) {
       this.baseline = frame;
       return null;
     }
 
-    const changed = countAboveThreshold(diff, this.config.threshold);
-    const tip = tipClosestToCenter(diff, this.config.threshold, cx, cy);
+    const frameDelta = countAboveThreshold(frameDiff, this.config.threshold);
+    const baselineDelta = countAboveThreshold(baselineDiff, this.config.threshold);
+    this.lastDebug = { phase: this.phase, frameDelta, baselineDelta };
 
-    if (this.phase === 'idle') {
-      if (changed >= this.config.minMotionPixels && tip) {
-        this.phase = 'motion';
-        this.lastMotionTip = tip;
+    if (this.cooldown > 0) {
+      this.cooldown--;
+      if (this.cooldown === 0) {
+        // Board is stable again with the new dart(s) in it
+        this.baseline = frame;
+        this.phase = 'idle';
         this.settleCount = 0;
       }
       return null;
     }
 
-    if (this.phase === 'motion') {
-      if (tip) this.lastMotionTip = tip;
-      if (changed <= this.config.settleMaxPixels) {
-        this.phase = 'settle';
-        this.settleCount = 1;
+    if (this.phase === 'idle') {
+      if (frameDelta >= this.config.minMotionPixels) {
+        this.phase = 'motion';
+        this.settleCount = 0;
+        this.lastDebug.phase = 'motion';
       }
       return null;
     }
 
-    // settle
-    if (changed > this.config.settleMaxPixels) {
+    if (this.phase === 'motion') {
+      if (frameDelta <= this.config.settleMaxPixels) {
+        this.phase = 'settle';
+        this.settleCount = 1;
+        this.lastDebug.phase = 'settle';
+      }
+      return null;
+    }
+
+    // settle — image quiet again; require a real change vs pre-throw baseline
+    if (frameDelta > this.config.settleMaxPixels) {
       this.phase = 'motion';
       this.settleCount = 0;
-      if (tip) this.lastMotionTip = tip;
+      this.lastDebug.phase = 'motion';
       return null;
     }
 
     this.settleCount++;
+    this.lastDebug.phase = 'settle';
     if (this.settleCount < this.config.settleFrames) return null;
 
-    const result = this.lastMotionTip;
+    // Need a meaningful new blob vs baseline (the lodged dart)
+    if (baselineDelta < this.config.minMotionPixels) {
+      // Motion without lasting change (hand waved) — ignore
+      this.phase = 'idle';
+      this.settleCount = 0;
+      this.lastDebug.phase = 'idle';
+      return null;
+    }
+
+    const tip = tipClosestToCenter(baselineDiff, this.config.threshold, cx, cy);
     this.cooldown = this.config.cooldownFrames;
     this.phase = 'idle';
     this.settleCount = 0;
-    this.lastMotionTip = null;
-    // baseline updates after cooldown
-    return result;
+    this.lastDebug.phase = 'idle';
+    return tip;
   }
 }

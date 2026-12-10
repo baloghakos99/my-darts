@@ -67,10 +67,15 @@ export const LiveCameraProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const roleRef = useRef<'host' | 'camera' | null>(role);
+  const liveSessionRef = useRef<LiveSession | null>(null);
 
   useEffect(() => {
     roleRef.current = role;
   }, [role]);
+
+  useEffect(() => {
+    liveSessionRef.current = liveSession;
+  }, [liveSession]);
 
   useEffect(() => {
     if (!sessionId || !user) {
@@ -235,22 +240,30 @@ export const LiveCameraProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       confidence: number,
       tipXY?: { x: number; y: number }
     ) => {
-      if (!sessionId || !liveSession) return false;
-      if (liveSession.proposal?.status === 'pending') return false;
+      const current = liveSessionRef.current;
+      if (!sessionId || !current) return false;
+      if (current.proposal?.status === 'pending') return false;
       const proposal = buildProposal(hit, confidence, tipXY);
-      await updateDoc(doc(db, 'liveSessions', sessionId), {
-        proposal,
-        updatedAt: Date.now(),
-      });
-      return true;
+      try {
+        await updateDoc(doc(db, 'liveSessions', sessionId), {
+          proposal,
+          updatedAt: Date.now(),
+        });
+        return true;
+      } catch (e: any) {
+        console.error('proposeHit failed', e);
+        setError(e?.message ?? 'Failed to send proposal (check Firestore rules)');
+        return false;
+      }
     },
-    [sessionId, liveSession]
+    [sessionId]
   );
 
   const resolveProposal = useCallback(
     async (status: CameraProposalStatus) => {
-      if (!sessionId || !liveSession?.proposal) return;
-      const proposal: CameraProposal = { ...liveSession.proposal, status };
+      const current = liveSessionRef.current;
+      if (!sessionId || !current?.proposal) return;
+      const proposal: CameraProposal = { ...current.proposal, status };
       await updateDoc(doc(db, 'liveSessions', sessionId), {
         proposal: null,
         lastAck: {
@@ -261,7 +274,7 @@ export const LiveCameraProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         updatedAt: Date.now(),
       });
     },
-    [sessionId, liveSession]
+    [sessionId]
   );
 
   const value = useMemo(
