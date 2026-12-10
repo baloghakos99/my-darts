@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, Crosshair, Radio, Square } from 'lucide-react';
+import { Camera, Crosshair, Radio, Square, ZoomIn, ZoomOut } from 'lucide-react';
 import { useLiveCamera } from '../context/LiveCameraContext';
 import { BoardCalibration } from '../types';
 import { formatHitLabel } from '../utils/liveSession';
@@ -11,6 +11,10 @@ import { DartDetector, rgbaToGray } from '../utils/vision/dartDetect';
 import { Button } from './Button';
 
 type CalibStep = 'center' | 'outer' | 'sector20' | 'done';
+
+const ZOOM_MIN = 1;
+const ZOOM_MAX = 4;
+const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
 
 export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const {
@@ -35,10 +39,14 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
   const [debugText, setDebugText] = useState('');
   const [lastLocalLabel, setLastLocalLabel] = useState<string | null>(null);
   const [lastTip, setLastTip] = useState<{ x: number; y: number } | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [hwZoomSupported, setHwZoomSupported] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
   const detectorRef = useRef(new DartDetector());
@@ -47,6 +55,13 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
   const proposeHitRef = useRef(proposeHit);
   const statusTickRef = useRef(0);
   const lastTipRef = useRef<{ x: number; y: number } | null>(null);
+  const pinchRef = useRef<{ startDist: number; startZoom: number } | null>(null);
+  const dragRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const zoomRef = useRef(zoom);
+
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
 
   useEffect(() => {
     proposeHitRef.current = proposeHit;
@@ -72,6 +87,30 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
     }
   }, [liveSession?.lastAck]);
 
+  const applyHardwareZoom = useCallback(async (nextZoom: number) => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track) return;
+    const caps = track.getCapabilities?.() as MediaTrackCapabilities & { zoom?: { min: number; max: number } };
+    if (!caps?.zoom) return;
+    const { min, max } = caps.zoom;
+    const mapped = min + ((nextZoom - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN)) * (max - min);
+    try {
+      await track.applyConstraints({ advanced: [{ zoom: mapped } as MediaTrackConstraintSet] });
+    } catch {
+      /* device may reject mid-stream */
+    }
+  }, []);
+
+  const updateZoom = useCallback(
+    (next: number) => {
+      const z = clampZoom(next);
+      setZoom(z);
+      if (z <= 1.01) setPan({ x: 0, y: 0 });
+      void applyHardwareZoom(z);
+    },
+    [applyHardwareZoom]
+  );
+
   const stopCamera = useCallback(async () => {
     if (rafRef.current != null) {
       cancelAnimationFrame(rafRef.current);
@@ -81,6 +120,9 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
     setWatching(false);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setHwZoomSupported(false);
     detectorRef.current.reset();
     try {
       await setCameraOnline(false);
@@ -177,6 +219,9 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
         },
       });
       streamRef.current = stream;
+      const track = stream.getVideoTracks()[0];
+      const caps = track?.getCapabilities?.() as MediaTrackCapabilities & { zoom?: { min: number; max: number } };
+      setHwZoomSupported(!!caps?.zoom);
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
@@ -187,6 +232,47 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
     } catch (e: any) {
       setStreamError(e?.message ?? 'Camera permission denied');
     }
+  };
+
+  const onViewportTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchRef.current = { startDist: Math.hypot(dx, dy), startZoom: zoomRef.current };
+      dragRef.current = null;
+      return;
+    }
+    if (e.touches.length === 1 && zoomRef.current > 1.01) {
+      dragRef.current = {
+        x: e.touches[0].clientX,
+        y: e.touches[0].clientY,
+        panX: pan.x,
+        panY: pan.y,
+      };
+    }
+  };
+
+  const onViewportTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 2 && pinchRef.current) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const ratio = dist / Math.max(pinchRef.current.startDist, 1);
+      updateZoom(pinchRef.current.startZoom * ratio);
+      return;
+    }
+    if (e.touches.length === 1 && dragRef.current && zoomRef.current > 1.01) {
+      const dx = e.touches[0].clientX - dragRef.current.x;
+      const dy = e.touches[0].clientY - dragRef.current.y;
+      setPan({ x: dragRef.current.panX + dx, y: dragRef.current.panY + dy });
+    }
+  };
+
+  const onViewportTouchEnd = () => {
+    if (pinchRef.current && zoomRef.current <= 1.01) setPan({ x: 0, y: 0 });
+    pinchRef.current = null;
+    dragRef.current = null;
   };
 
   useEffect(() => {
@@ -414,27 +500,86 @@ export const CameraCompanionScreen: React.FC<{ onBack: () => void }> = ({ onBack
         </div>
       </div>
 
-      <div className="relative rounded-lg overflow-hidden bg-black aspect-[4/3] border border-slate-800">
-        <video
-          ref={videoRef}
-          playsInline
-          muted
-          className="absolute inset-0 w-full h-full object-contain"
-        />
-        <canvas ref={canvasRef} className="hidden" />
-        <canvas
-          ref={overlayRef}
-          className="absolute inset-0 w-full h-full object-contain cursor-crosshair"
-          onClick={handleOverlayClick}
-        />
+      <div
+        ref={viewportRef}
+        className="relative rounded-lg overflow-hidden bg-black aspect-[4/3] border border-slate-800 touch-none"
+        onTouchStart={onViewportTouchStart}
+        onTouchMove={onViewportTouchMove}
+        onTouchEnd={onViewportTouchEnd}
+        onTouchCancel={onViewportTouchEnd}
+      >
+        <div
+          className="absolute inset-0"
+          style={{
+            // Hardware zoom changes the feed; CSS zoom is always available as digital zoom / pan.
+            transform: hwZoomSupported
+              ? undefined
+              : `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            transformOrigin: 'center center',
+          }}
+        >
+          <video
+            ref={videoRef}
+            playsInline
+            muted
+            className="absolute inset-0 w-full h-full object-contain"
+          />
+          <canvas ref={canvasRef} className="hidden" />
+          <canvas
+            ref={overlayRef}
+            className="absolute inset-0 w-full h-full object-contain cursor-crosshair"
+            onClick={handleOverlayClick}
+          />
+        </div>
         {!watching && (
-          <div className="absolute inset-0 flex items-center justify-center bg-slate-950/80">
+          <div className="absolute inset-0 flex items-center justify-center bg-slate-950/80 z-10">
             <Button onClick={startCamera}>
               <Camera size={16} className="mr-2" /> Open camera
             </Button>
           </div>
         )}
       </div>
+
+      {watching && (
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label="Zoom out"
+            onClick={() => updateZoom(zoom - 0.25)}
+            disabled={zoom <= ZOOM_MIN}
+          >
+            <ZoomOut size={16} />
+          </Button>
+          <input
+            type="range"
+            min={ZOOM_MIN}
+            max={ZOOM_MAX}
+            step={0.05}
+            value={zoom}
+            onChange={(e) => updateZoom(Number(e.target.value))}
+            className="flex-1 accent-green-600"
+            aria-label="Camera zoom"
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label="Zoom in"
+            onClick={() => updateZoom(zoom + 0.25)}
+            disabled={zoom >= ZOOM_MAX}
+          >
+            <ZoomIn size={16} />
+          </Button>
+          <span className="w-12 text-right text-xs font-mono text-slate-500">{zoom.toFixed(2)}x</span>
+        </div>
+      )}
+      {watching && (
+        <p className="text-[11px] text-slate-400 -mt-2">
+          {hwZoomSupported
+            ? 'Hardware zoom supported — use the slider (or pinch).'
+            : 'Pinch or use the slider to zoom; drag to pan when zoomed.'}
+        </p>
+      )}
 
       {streamError && <p className="text-sm text-red-500">{streamError}</p>}
 
