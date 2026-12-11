@@ -59,6 +59,7 @@ describe('h2h', () => {
     expect(winsForPlayer(doc, 'a')).toEqual({ x01: 1, cricket: 0, total: 1 });
     expect(winsForPlayer(doc, 'b')).toEqual({ x01: 0, cricket: 1, total: 1 });
     expect(doc.games).toBe(2);
+    expect(doc.recentMatches?.map((m) => m.id)).toEqual(['2', '1']);
   });
 
   it('intersects tournamentResults for shared placements', () => {

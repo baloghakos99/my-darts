@@ -3,13 +3,27 @@ import {
   doc,
   getDoc,
   getDocs,
-  increment,
   setDoc,
-  updateDoc,
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { MatchSummary } from '../types';
+import { GameMode, MatchSummary } from '../types';
+import { computeX01TurnAverages } from './x01Averages';
 import { isPersistedPlayerId, wlModeFromMatch, WlMode } from './wlByMonth';
+
+/** How many encounters to keep embedded on each h2h/{pair} doc. */
+export const H2H_RECENT_LIMIT = 5;
+
+export type H2hRecentEncounter = {
+  id: string;
+  date: string;
+  mode: MatchSummary['mode'] | string;
+  winnerId: string;
+  playerIds: string[];
+  playerNames: string[];
+  finalScores: { playerId: string; name: string; score: number }[];
+  /** Precomputed so the Stats UI needs no match history reads. */
+  avg12ByPlayer?: Record<string, number | null>;
+};
 
 export type H2hDoc = {
   playerIds: [string, string];
@@ -17,6 +31,7 @@ export type H2hDoc = {
   cricket: Record<string, number>;
   games: number;
   lastPlayedAt?: string;
+  recentMatches?: H2hRecentEncounter[];
 };
 
 /** Sorted pair id: smallerUid_largerUid */
@@ -37,6 +52,7 @@ export const emptyH2hDoc = (uidA: string, uidB: string): H2hDoc => {
     x01: { [a]: 0, [b]: 0 },
     cricket: { [a]: 0, [b]: 0 },
     games: 0,
+    recentMatches: [],
   };
 };
 
@@ -65,6 +81,51 @@ export const winsForPlayer = (
   return { x01, cricket, total: x01 + cricket };
 };
 
+export const encounterFromMatch = (
+  match: MatchSummary
+): H2hRecentEncounter => {
+  const avg12ByPlayer: Record<string, number | null> = {};
+  const isCricket =
+    match.mode === GameMode.CRICKET || wlModeFromMatch(match.mode) === 'cricket';
+
+  if (!isCricket && Array.isArray(match.history) && match.history.length > 0) {
+    const checkoutMode = (match as MatchSummary & { checkoutMode?: 'Any' | 'Double' | 'Master' })
+      .checkoutMode ?? 'Any';
+    for (const playerId of match.playerIds) {
+      const turns = match.history.filter((t) => t.playerId === playerId);
+      avg12ByPlayer[playerId] = computeX01TurnAverages(turns, checkoutMode).avg12;
+    }
+  }
+
+  return {
+    id: match.id,
+    date: match.date,
+    mode: match.mode,
+    winnerId: match.winnerId || '',
+    playerIds: match.playerIds,
+    playerNames: match.playerNames ?? [],
+    finalScores: (match.finalScores ?? []).map((fs) => ({
+      playerId: fs.playerId,
+      name: fs.name ?? '',
+      score: fs.score,
+    })),
+    ...(Object.keys(avg12ByPlayer).length > 0 ? { avg12ByPlayer } : {}),
+  };
+};
+
+export const prependRecentEncounter = (
+  existing: H2hRecentEncounter[] | undefined,
+  encounter: H2hRecentEncounter,
+  limitCount = H2H_RECENT_LIMIT
+): H2hRecentEncounter[] => {
+  const withoutDup = (existing ?? []).filter((e) => e.id !== encounter.id);
+  return [encounter, ...withoutDup]
+    .sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    )
+    .slice(0, limitCount);
+};
+
 export const applyMatchToH2hDoc = (
   docData: H2hDoc,
   match: Pick<MatchSummary, 'mode' | 'winnerId' | 'date'>
@@ -72,12 +133,19 @@ export const applyMatchToH2hDoc = (
   const mode = wlModeFromMatch(match.mode);
   const winnerId = match.winnerId;
   if (!winnerId) return docData;
+  const matchDate = match.date || '';
+  const prevDate = docData.lastPlayedAt || '';
+  const lastPlayedAt =
+    matchDate && (!prevDate || new Date(matchDate) >= new Date(prevDate))
+      ? matchDate
+      : docData.lastPlayedAt;
   const next: H2hDoc = {
     ...docData,
     x01: { ...docData.x01 },
     cricket: { ...docData.cricket },
     games: (docData.games ?? 0) + 1,
-    lastPlayedAt: match.date || docData.lastPlayedAt,
+    lastPlayedAt,
+    recentMatches: docData.recentMatches ? [...docData.recentMatches] : [],
   };
   if (mode === 'cricket') {
     next.cricket[winnerId] = (next.cricket[winnerId] ?? 0) + 1;
@@ -89,31 +157,30 @@ export const applyMatchToH2hDoc = (
 
 /**
  * Increment H2H for a finished 1v1 match. Safe to call after match save.
+ * Keeps the last {@link H2H_RECENT_LIMIT} encounters on the pair doc (no list reads later).
  */
 export const incrementH2hForMatch = async (
-  match: Pick<MatchSummary, 'playerIds' | 'winnerId' | 'mode' | 'date' | 'isBotMatch'>
+  match: MatchSummary
 ): Promise<void> => {
   if (!isEligibleH2hMatch(match)) return;
   const [p1, p2] = match.playerIds;
   const pairId = h2hPairId(p1, p2);
   const [a, b] = sortedPair(p1, p2);
   const ref = doc(db, 'h2h', pairId);
-  const mode = wlModeFromMatch(match.mode);
-  const winnerId = match.winnerId!;
+  const encounter = encounterFromMatch(match);
 
   const snap = await getDoc(ref);
   if (!snap.exists()) {
-    const base = emptyH2hDoc(a, b);
-    const filled = applyMatchToH2hDoc(base, match);
+    const filled = applyMatchToH2hDoc(emptyH2hDoc(a, b), match);
+    filled.recentMatches = [encounter];
     await setDoc(ref, filled);
     return;
   }
 
-  await updateDoc(ref, {
-    [`${mode}.${winnerId}`]: increment(1),
-    games: increment(1),
-    lastPlayedAt: match.date || new Date().toISOString(),
-  });
+  const prev = { ...emptyH2hDoc(a, b), ...snap.data() } as H2hDoc;
+  const next = applyMatchToH2hDoc(prev, match);
+  next.recentMatches = prependRecentEncounter(prev.recentMatches, encounter);
+  await setDoc(ref, next);
 };
 
 export const fetchH2hDoc = async (
@@ -130,6 +197,7 @@ export const buildH2hFromMatches = (
   matches: MatchSummary[]
 ): Record<string, H2hDoc> => {
   const byPair: Record<string, H2hDoc> = {};
+  const recentByPair: Record<string, H2hRecentEncounter[]> = {};
 
   for (const match of matches) {
     if (!isEligibleH2hMatch(match)) continue;
@@ -137,6 +205,14 @@ export const buildH2hFromMatches = (
     const pairId = h2hPairId(p1, p2);
     if (!byPair[pairId]) byPair[pairId] = emptyH2hDoc(p1, p2);
     byPair[pairId] = applyMatchToH2hDoc(byPair[pairId], match);
+    recentByPair[pairId] = prependRecentEncounter(
+      recentByPair[pairId],
+      encounterFromMatch(match)
+    );
+  }
+
+  for (const pairId of Object.keys(byPair)) {
+    byPair[pairId].recentMatches = recentByPair[pairId] ?? [];
   }
 
   return byPair;

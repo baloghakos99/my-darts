@@ -20,6 +20,7 @@ import {
 import {
   fetchH2hDoc,
   H2hDoc,
+  H2H_RECENT_LIMIT,
   sharedTournamentPlacements,
   winsForPlayer,
 } from '../utils/h2h';
@@ -50,7 +51,6 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
   onH2hPlayersChange,
 }) => {
   const {
-    matchHistory,
     tournamentHistory,
     sessionHistory,
     createSession,
@@ -78,10 +78,9 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
   };
 
   // Load heavy history only for the tab that needs it (overview uses aggregates).
+  // H2H recent encounters use a dedicated pair query — not global matchHistory.
   useEffect(() => {
-    if (activeTab === 'h2h') {
-      void ensureHistoriesLoaded({ matches: true });
-    } else if (activeTab === 'tournaments') {
+    if (activeTab === 'tournaments') {
       void ensureHistoriesLoaded({ tournaments: true });
     } else if (activeTab === 'sessions') {
       // Don't force on empty — a real empty list is valid; failed loads reset the ref.
@@ -214,7 +213,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
     tournamentHistory,
   ]);
 
-  // H2H tab: one doc for the selected pair
+  // H2H tab: one aggregate doc (wins + last 5 encounters embedded — no match scans)
   useEffect(() => {
     if (!h2hPlayer1 || !h2hPlayer2 || h2hPlayer1 === h2hPlayer2) {
       setH2hDoc(null);
@@ -1674,13 +1673,8 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
       const p2Wins = { x01: p2WinStats.x01, cricket: p2WinStats.cricket };
       const h2hGamesTotal = h2hDoc?.games ?? p1WinStats.total + p2WinStats.total;
 
-      // Recent encounters: best-effort from scoped matchHistory
-      const commonMatches = matchHistory.filter(m =>
-          !m.isBotMatch &&
-          m.playerIds.length === 2 &&
-          m.playerIds.includes(h2hPlayer1) && m.playerIds.includes(h2hPlayer2) &&
-          (m.winnerId === h2hPlayer1 || m.winnerId === h2hPlayer2)
-      );
+      // Embedded on h2h doc — at most H2H_RECENT_LIMIT, zero extra match reads.
+      const commonMatches = (h2hDoc?.recentMatches ?? []).slice(0, H2H_RECENT_LIMIT);
 
       return (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
@@ -2015,13 +2009,22 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                       <div className="p-4 bg-slate-50 dark:bg-slate-800">
                           <h4 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-3">Recent Encounters</h4>
                           <div className="space-y-2">
-                              {commonMatches.length === 0 && <p className="text-sm text-slate-400 dark:text-slate-500 text-center italic">No matches found between these players.</p>}
-                              {commonMatches.slice(0, 5).map(m => {
+                              {h2hDocLoading && (
+                                <p className="text-sm text-slate-400 dark:text-slate-500 text-center italic">Loading encounters…</p>
+                              )}
+                              {!h2hDocLoading && commonMatches.length === 0 && (
+                                <p className="text-sm text-slate-400 dark:text-slate-500 text-center italic">No matches found between these players.</p>
+                              )}
+                              {commonMatches.map(m => {
                                   const isP1Winner = m.winnerId === h2hPlayer1;
                                   const p1Score = m.finalScores.find(fs => fs.playerId === h2hPlayer1)?.score ?? '-';
                                   const p2Score = m.finalScores.find(fs => fs.playerId === h2hPlayer2)?.score ?? '-';
-                                  const p1Avg12 = computeMatch12DartAverage(m, h2hPlayer1);
-                                  const p2Avg12 = computeMatch12DartAverage(m, h2hPlayer2);
+                                  const p1Avg12 =
+                                    m.avg12ByPlayer?.[h2hPlayer1] ??
+                                    computeMatch12DartAverage(m, h2hPlayer1);
+                                  const p2Avg12 =
+                                    m.avg12ByPlayer?.[h2hPlayer2] ??
+                                    computeMatch12DartAverage(m, h2hPlayer2);
 
                                   return (
                                     <div
