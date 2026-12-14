@@ -1,5 +1,5 @@
 import React from 'react';
-import { PlayerScore } from '../types';
+import { PlayerScore } from '../../types';
 
 export const ScoreboardX01: React.FC<{ players: PlayerScore[]; activeIndex: number; playerProfiles: any[]; playerAverages: { [playerId: string]: number } }> = ({ players, activeIndex, playerProfiles, playerAverages }) => {
   return (

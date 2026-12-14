@@ -1,7 +1,7 @@
 import React from 'react';
 import { Trophy } from 'lucide-react';
-import { Button } from './Button';
-import { PlayerScore } from '../types';
+import { Button } from '../ui/Button';
+import { PlayerScore } from '../../types';
 
 interface WinnerOnlyMatchPickerProps {
   players: PlayerScore[];

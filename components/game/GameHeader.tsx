@@ -1,6 +1,6 @@
 import React from 'react';
 import { Menu, RotateCcw, Shuffle, LogOut } from 'lucide-react';
-import { Match } from '../types';
+import { Match } from '../../types';
 
 interface GameHeaderProps {
   modeLabel: string;

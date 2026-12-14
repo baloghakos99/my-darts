@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../../context/AuthContext';
 
 export const ProfileMenu: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { user, userProfile, profileLoading, createProfile } = useAuth();

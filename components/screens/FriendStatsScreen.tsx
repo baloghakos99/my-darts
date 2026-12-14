@@ -17,17 +17,17 @@ import {
   ReferenceLine,
   ReferenceArea,
 } from 'recharts';
-import { useTheme } from '../context/ThemeContext';
-import { useAuth } from '../context/AuthContext';
-import { Button } from './Button';
+import { useTheme } from '../../context/ThemeContext';
+import { useAuth } from '../../context/AuthContext';
+import { Button } from '../ui/Button';
 import { UserPlus } from 'lucide-react';
-import { monthlyWlForYear, sumModeWl } from '../utils/wlByMonth';
+import { monthlyWlForYear, sumModeWl } from '../../utils/wlByMonth';
 import {
   tournamentResultSeries,
   uniqueLabelsForSeries,
-} from '../utils/tournamentResults';
-import { fetchUserProfilesByIds, friendIdsKey } from '../utils/userProfiles';
-import { fetchH2hDoc, H2hDoc, winsForPlayer } from '../utils/h2h';
+} from '../../utils/tournamentResults';
+import { fetchUserProfilesByIds, friendIdsKey } from '../../utils/userProfiles';
+import { fetchH2hDoc, H2hDoc, winsForPlayer } from '../../utils/h2h';
 
 interface FriendStatsScreenProps {
   friendProfile: any;

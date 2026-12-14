@@ -59,9 +59,13 @@ npm test
 
 | Path | Role |
 |------|------|
-| `components/` | UI screens (lobby, game, stats, tournament, friends, admin) |
+| `components/screens/` | App screens (lobby, stats, tournament, friends, settings, …) |
+| `components/game/` | Live match UI (X01 tabs / all-in-one / per-turn, Cricket, scoreboards) |
+| `components/ui/` | Shared UI primitives (`Button`, PWA update prompt, …) |
 | `context/` | Auth + game/session/tournament state |
 | `utils/` | Scoring, standings, H2H/session/wl aggregates, bot play |
+| `data/` | Static data (e.g. checkout variations) |
+| `lib/` | Small shared helpers (`cn`) |
 | `firestore.rules` | Security rules |
 | `firestore.indexes.json` | Composite indexes (matches / tournaments / sessions) |
 

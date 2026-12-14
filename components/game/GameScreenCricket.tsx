@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Undo2, SkipForward, SkipBack } from 'lucide-react';
-import { Button } from './Button';
-import { useGame } from '../context/GameContext';
+import { Button } from '../ui/Button';
+import { useGame } from '../../context/GameContext';
 import { MatchFinishedScreen } from './MatchFinishedScreen';
 import { GameHeader } from './GameHeader';
 import { WinnerOnlyMatchPicker } from './WinnerOnlyMatchPicker';

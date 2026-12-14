@@ -1,8 +1,8 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { useGame } from '../context/GameContext';
-import { GameMode, MatchSummary, TournamentFormat, TournamentStage } from '../types';
-import { Button } from './Button';
+import { useGame } from '../../context/GameContext';
+import { GameMode, MatchSummary, TournamentFormat, TournamentStage } from '../../types';
+import { Button } from '../ui/Button';
 import { Trophy, Play, CheckCircle2, Calendar, Trash2, Crown, ArrowLeftRight, GripVertical } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import {
@@ -12,9 +12,9 @@ import {
   compareRecordOnly,
   findAdvancementCircularTies,
   findPodiumCircularTies,
-} from '../utils/leagueStandings';
-import { computeX01TurnAverages } from '../utils/x01Averages';
-import { fetchUserProfilesByIds } from '../utils/userProfiles';
+} from '../../utils/leagueStandings';
+import { computeX01TurnAverages } from '../../utils/x01Averages';
+import { fetchUserProfilesByIds } from '../../utils/userProfiles';
 
 const computeX01TurnAveragesForSummary = (summary: MatchSummary, playerId: string) => {
   if (!summary.history || summary.mode === GameMode.CRICKET) {

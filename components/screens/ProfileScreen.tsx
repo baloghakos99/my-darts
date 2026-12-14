@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { Button } from './Button';
+import { useAuth } from '../../context/AuthContext';
+import { Button } from '../ui/Button';
 import { LogOut, Settings } from 'lucide-react';
 import FriendsScreen from './FriendsScreen';
 

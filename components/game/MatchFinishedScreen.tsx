@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Loader2, Trophy } from 'lucide-react';
-import { Button } from './Button';
+import { Button } from '../ui/Button';
 
 interface UserProfile {
     id: string;

@@ -1,19 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Shield, UserPlus, Check, Database } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../firebase';
-import { useAuth } from '../context/AuthContext';
-import { Button } from './Button';
-import { recalculateAllWlByMonth } from '../utils/wlByMonth';
-import { recalculateAllTournamentResults } from '../utils/tournamentResults';
-import { recalculateAllH2h } from '../utils/h2h';
+import { db } from '../../firebase';
+import { useAuth } from '../../context/AuthContext';
+import { Button } from '../ui/Button';
+import { recalculateAllWlByMonth } from '../../utils/wlByMonth';
+import { recalculateAllTournamentResults } from '../../utils/tournamentResults';
+import { recalculateAllH2h } from '../../utils/h2h';
 import {
   createFinishedSessionForLocalDay,
   recalculateAllSessionStats,
   yesterdayLocalYmd,
-} from '../utils/sessionStats';
-import { recalculateAllBotStats } from '../utils/botStats';
-import { fetchUserProfilesByIds, friendIdsKey } from '../utils/userProfiles';
+} from '../../utils/sessionStats';
+import { recalculateAllBotStats } from '../../utils/botStats';
+import { fetchUserProfilesByIds, friendIdsKey } from '../../utils/userProfiles';
 
 type FriendProfile = {
   id: string;

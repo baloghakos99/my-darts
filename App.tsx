@@ -1,23 +1,23 @@
 
 import React, { useState } from 'react';
 import { GameProvider, useGame } from './context/GameContext';
-import { SetupScreen } from './components/SetupScreen';
-import { GameScreen } from './components/GameScreen';
-import { StatsScreen, StatsTab } from './components/StatsScreen';
-import { FriendStatsScreen } from './components/FriendStatsScreen';
-import { TournamentScreen } from './components/TournamentScreen';
+import { SetupScreen } from './components/screens/SetupScreen';
+import { StatsScreen, StatsTab } from './components/screens/StatsScreen';
+import { FriendStatsScreen } from './components/screens/FriendStatsScreen';
+import { TournamentScreen } from './components/screens/TournamentScreen';
 import { LayoutGrid, Play, BarChart2, Trophy, LogOut, User as UserIcon, Settings } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
-import AuthScreen from './components/AuthScreen';
-import UsernamePrompt from './components/UsernamePrompt';
-import ProfileScreen from './components/ProfileScreen';
-import SettingsScreen from './components/SettingsScreen';
-import AdminScreen from './components/AdminScreen';
-import { GameScreen2 } from './components/GameScreen2';
-import { GameScreen3 } from './components/GameScreen3';
-import { GameScreenCricket } from './components/GameScreenCricket';
-import { UpdatePrompt } from './components/UpdatePrompt';
+import AuthScreen from './components/screens/AuthScreen';
+import UsernamePrompt from './components/screens/UsernamePrompt';
+import ProfileScreen from './components/screens/ProfileScreen';
+import SettingsScreen from './components/screens/SettingsScreen';
+import AdminScreen from './components/screens/AdminScreen';
+import { GameScreenX01Tabs } from './components/game/GameScreenX01Tabs';
+import { GameScreenX01AllInOne } from './components/game/GameScreenX01AllInOne';
+import { GameScreenX01PerTurn } from './components/game/GameScreenX01PerTurn';
+import { GameScreenCricket } from './components/game/GameScreenCricket';
+import { UpdatePrompt } from './components/ui/UpdatePrompt';
 
 type View = 'setup' | 'game' | 'stats' | 'tournament' | 'profile' | 'friends' | 'settings' | 'friendStats' | 'admin';
 
@@ -77,11 +77,11 @@ const AppContent: React.FC<{ view: View; setView: (view: View) => void }> = ({ v
         }
 
         if (userProfile?.settings?.gameViewMode === 'all-in-one') {
-            return <GameScreen2 />;
+            return <GameScreenX01AllInOne />;
         } else if (userProfile?.settings?.gameViewMode === 'per-turn') {
-          return <GameScreen3 />;
+          return <GameScreenX01PerTurn />;
         }
-        return <GameScreen />; 
+        return <GameScreenX01Tabs />;
     }
     if (view === 'tournament') return <TournamentScreen />;
     if (view === 'stats') {

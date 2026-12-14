@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../../context/AuthContext';
 import { collection, query, where, getDocs } from 'firebase/firestore';
-import { db } from '../firebase';
-import { Button } from './Button';
+import { db } from '../../firebase';
+import { Button } from '../ui/Button';
 import { Trash2, RefreshCw, ChevronRight } from 'lucide-react';
-import { fetchUserProfilesByIds, friendIdsKey } from '../utils/userProfiles';
+import { fetchUserProfilesByIds, friendIdsKey } from '../../utils/userProfiles';
 
 interface FriendsScreenProps {
   onViewFriendStats?: (friendProfile: any) => void;

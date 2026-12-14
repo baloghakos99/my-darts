@@ -1,19 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Undo2, SkipForward, Ban, SkipBack } from 'lucide-react';
 import { ScoreboardX01 } from './ScoreboardX01';
-import { GameMode, isBotPlayerId } from '../types';
-import { Button } from './Button';
-import { checkX01Bust } from '../utils/scoring';
-import { useGame } from '../context/GameContext';
+import { GameMode, isBotPlayerId } from '../../types';
+import { Button } from '../ui/Button';
+import { checkX01Bust } from '../../utils/scoring';
+import { useGame } from '../../context/GameContext';
 import { MatchFinishedScreen } from './MatchFinishedScreen';
 import { GameHeader } from './GameHeader';
+import { useAuth } from '../../context/AuthContext';
 import { CheckoutSuggestion } from './CheckoutSuggestion';
 import { WinnerOnlyMatchPicker } from './WinnerOnlyMatchPicker';
 
-export const GameScreen: React.FC = () => {
+type GameViewMode = 'all-in-one' | 'tabs' | 'per-turn';
+
+export const GameScreenX01AllInOne: React.FC = () => {
   const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder, selectWinnerOnly, playBotTurn } = useGame();
   const [mobileTab, setMobileTab] = useState<'S' | 'D' | 'T'>('S'); // For mobile layout
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { userProfile, updateSettings, profileLoading } = useAuth();
 
   // Helper for display mode label
   // FIX: Moved useMemo above the conditional return to prevent React Hook Error #300
@@ -49,6 +53,18 @@ export const GameScreen: React.FC = () => {
     return averages;
   }, [activeMatch]);
 
+  const currentViewMode: GameViewMode = (userProfile?.settings?.gameViewMode as GameViewMode) || 'all-in-one';
+
+  const handleViewModeChange = async (mode: GameViewMode) => {
+    if (profileLoading) return;
+    if (mode === currentViewMode) return;
+    try {
+      await updateSettings({ gameViewMode: mode });
+    } catch (error) {
+      console.error('Failed to update game view mode:', error);
+    }
+  };
+
   const currentPlayerId = activeMatch?.players[activeMatch.currentTurnIndex]?.playerId;
   const isBotTurn =
     !!activeMatch?.isBotMatch &&
@@ -61,7 +77,6 @@ export const GameScreen: React.FC = () => {
     if (activeMatch.currentTurnHits.length > 0) return;
     const t = window.setTimeout(() => playBotTurn(), 600);
     return () => window.clearTimeout(t);
-    // playBotTurn is stable enough via setState; omit to avoid re-scheduling each render
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     activeMatch?.id,
@@ -75,13 +90,13 @@ export const GameScreen: React.FC = () => {
 
   // Calculate turn state to disable inputs
   const turnLimitReached = activeMatch.currentTurnHits.length >= 3;
-  const turnStartScore = activeMatch.turnStartPlayers[activeMatch.currentTurnIndex]?.currentScore; // FIX: Added optional chaining
+  const turnStartScore = activeMatch.turnStartPlayers[activeMatch.currentTurnIndex]?.currentScore;
   const isBust = activeMatch.mode !== GameMode.CRICKET && checkX01Bust(turnStartScore, activeMatch.currentTurnHits, activeMatch.checkoutMode);
   
+  const isInputDisabled = turnLimitReached || isBust || isBotTurn;
+
   const winnerOnlyMode = !!activeMatch.winnerOnly;
   const winnerOnlyActive = winnerOnlyMode && !activeMatch.isFinished;
-
-  const isInputDisabled = winnerOnlyActive || turnLimitReached || isBust || isBotTurn;
 
   if (winnerOnlyActive) {
     return (
@@ -137,20 +152,29 @@ export const GameScreen: React.FC = () => {
     const nums = Array.from({ length: 20 }, (_, i) => i + 1);
         
     return (
-      <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+      <div className="grid grid-cols-10 gap-1 sm:gap-1.5">
         {nums.map(num => (
           <button
             key={num}
             disabled={isInputDisabled}
             onClick={() => addHit({ value: num, multiplier, isBull: false, timestamp: Date.now() })}
-            className={`leading-tight
-              h-12 sm:h-14 rounded-md font-bold text-lg shadow-sm transition-all
+            className={`relative text-sm sm:text-base
+              h-12 sm:h-14 rounded-md font-bold shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed
               ${!isInputDisabled && multiplier === 1 ? 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700' : ''}
-              ${!isInputDisabled && multiplier === 2 ? 'bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50' : ''}
-              ${!isInputDisabled && multiplier === 3 ? 'bg-purple-50 dark:bg-purple-900/30 border border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/50' : ''}
+              ${!isInputDisabled && multiplier === 2 ? 'bg-green-50 dark:bg-green-900/40 border border-green-200 dark:border-green-800 text-slate-800 dark:text-green-200 hover:bg-green-100 dark:hover:bg-green-900/60' : ''}
+              ${!isInputDisabled && multiplier === 3 ? 'bg-green-100 dark:bg-green-900/60 border border-green-300 dark:border-green-700 text-slate-800 dark:text-green-100 hover:bg-green-200 dark:hover:bg-green-900/80' : ''}
             `}
           >
-            {multiplier === 1 ? num : multiplier === 2 ? `D${num}` : `T${num}`}
+            {num}
+            {multiplier > 1 && (
+              <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 flex gap-0.5">
+                <div className="w-1 h-1 bg-current rounded-full"></div>
+                <div className="w-1 h-1 bg-current rounded-full"></div>
+                {multiplier === 3 && (
+                  <div className="w-1 h-1 bg-current rounded-full"></div>
+                )}
+              </div>
+            )}
           </button>
         ))}
       </div>
@@ -169,6 +193,34 @@ export const GameScreen: React.FC = () => {
         quitGame={quitGame}
         turnTotal={activeMatch.currentTurnHits.reduce((sum, h) => sum + (h.value * h.multiplier), 0)}
       />
+
+      {/* X01 View Mode Switcher */}
+      <div className="flex justify-center mb-3">
+        <div className="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 p-1 text-xs">
+          <button
+            type="button"
+            onClick={() => handleViewModeChange('all-in-one')}
+            className={`px-3 py-1 rounded-full font-semibold transition-colors ${
+              currentViewMode === 'all-in-one'
+                ? 'bg-white dark:bg-slate-900 text-green-700 dark:text-green-400 shadow'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            Throw
+          </button>
+          <button
+            type="button"
+            onClick={() => handleViewModeChange('per-turn')}
+            className={`ml-1 px-3 py-1 rounded-full font-semibold transition-colors ${
+              currentViewMode === 'per-turn'
+                ? 'bg-white dark:bg-slate-900 text-green-700 dark:text-green-400 shadow'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            Round
+          </button>
+        </div>
+      </div>
 
       {/* Scoreboard */}
       <ScoreboardX01 players={activeMatch.players} activeIndex={activeMatch.currentTurnIndex} playerProfiles={matchPlayerProfiles} playerAverages={playerAverages} />
@@ -201,51 +253,41 @@ export const GameScreen: React.FC = () => {
       {/* Input Areas */}
       <div className="flex-1 flex flex-col gap-4">
         
-        {/* Mobile Tabs */}
-        <div className="lg:hidden flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1 mb-2">
-            {['S', 'D', 'T'].map((t) => (
-                <button
-                    key={t}
-                    onClick={() => setMobileTab(t as any)}
-                    className={`flex-1 py-2 text-sm font-bold rounded-md transition-all leading-tight ${mobileTab === t ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500'}`}
-                >
-                    {t === 'S' ? 'Single' : t === 'D' ? 'Double' : 'Triple'}
-                </button>
-            ))}
-        </div>
-
         {/* Keypad Container - Responsive */}
         <div className="flex-1 overflow-y-auto">
-            {/* Mobile View: Show only selected tab */}
-            <div className="lg:hidden">
-                {mobileTab === 'S' && (
-                    <div className="space-y-3">
-                        {renderNumberGrid(1)}
-                        <div className="grid grid-cols-2 gap-2 mt-2">
-                            <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 1, isBull: true, timestamp: Date.now() })} className={`h-14 font-bold rounded-md shadow-md transition-all leading-tight ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-green-600 text-white active:scale-95'}`}>25</button>
-                            <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 2, isBull: true, timestamp: Date.now() })} className={`h-14 font-bold rounded-md shadow-md transition-all leading-tight ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-red-600 text-white active:scale-95'}`}>BULL (50)</button>
-                        </div>
+            {/* Mobile View: All sections in one column */}
+            <div className="lg:hidden space-y-1">
+                <div className="space-y-1">
+                    {renderNumberGrid(1)}
+                </div>
+                <div className="space-y-1">
+                    {renderNumberGrid(2)}
+                </div>
+                <div className="space-y-1">
+                    {renderNumberGrid(3)}
+                </div>
+                    <div className="grid grid-cols-2 gap-1 mt-10">
+                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 1, isBull: true, timestamp: Date.now() })} className={`h-10 font-bold rounded-md shadow-md transition-all leading-tight mt-2 ${isInputDisabled ? 'bg-slate-200 dark:bg-slate-700 text-slate-400 dark:text-slate-500 opacity-50' : 'bg-green-600 text-white active:scale-95'}`}>25</button>
+                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 2, isBull: true, timestamp: Date.now() })} className={`h-10 font-bold rounded-md shadow-md transition-all leading-tight mt-2 ${isInputDisabled ? 'bg-slate-200 dark:bg-slate-700 text-slate-400 dark:text-slate-500 opacity-50' : 'bg-red-600 text-white active:scale-95'}`}>BULL (50)</button>
                     </div>
-                )}
-                {mobileTab === 'D' && renderNumberGrid(2)}
-                {mobileTab === 'T' && renderNumberGrid(3)}
             </div>
+
             {/* Desktop View: Show all side-by-side */}
             <div className="hidden lg:grid grid-cols-3 gap-6">
                 <div className="space-y-2">
-                    <div className="text-center font-bold text-slate-400 text-sm mb-2">SINGLES</div>
+                    <div className="text-center font-bold text-slate-400 dark:text-slate-500 text-sm mb-2">SINGLES</div>
                     {renderNumberGrid(1)}
                     <div className="grid grid-cols-2 gap-2 mt-2">
-                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 1, isBull: true, timestamp: Date.now() })} className={`h-12 font-bold rounded-md transition-all leading-tight ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-green-600 text-white active:scale-95'}`}>25</button>
-                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 2, isBull: true, timestamp: Date.now() })} className={`h-12 font-bold rounded-md transition-all leading-tight ${isInputDisabled ? 'bg-slate-200 text-slate-400 opacity-50' : 'bg-red-600 text-white active:scale-95'}`}>50</button>
+                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 1, isBull: true, timestamp: Date.now() })} className={`h-12 font-bold rounded-md transition-all leading-tight ${isInputDisabled ? 'bg-slate-200 dark:bg-slate-700 text-slate-400 dark:text-slate-500 opacity-50' : 'bg-green-600 text-white active:scale-95'}`}>25</button>
+                        <button disabled={isInputDisabled} onClick={() => addHit({ value: 25, multiplier: 2, isBull: true, timestamp: Date.now() })} className={`h-12 font-bold rounded-md transition-all leading-tight ${isInputDisabled ? 'bg-slate-200 dark:bg-slate-700 text-slate-400 dark:text-slate-500 opacity-50' : 'bg-red-600 text-white active:scale-95'}`}>50</button>
                     </div>
                 </div>
                 <div className="space-y-2">
-                    <div className="text-center font-bold text-slate-400 text-sm mb-2">DOUBLES</div>
+                    <div className="text-center font-bold text-slate-400 dark:text-slate-500 text-sm mb-2">DOUBLES</div>
                     {renderNumberGrid(2)}
                 </div>
                 <div className="space-y-2">
-                    <div className="text-center font-bold text-slate-400 text-sm mb-2">TRIPLES</div>
+                    <div className="text-center font-bold text-slate-400 dark:text-slate-500 text-sm mb-2">TRIPLES</div>
                     {renderNumberGrid(3)}
                 </div>
             </div>

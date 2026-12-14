@@ -1,35 +1,35 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { useGame } from '../context/GameContext';
-import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
+import { useGame } from '../../context/GameContext';
+import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList, LineChart, Line, CartesianGrid, ReferenceLine, ReferenceArea } from 'recharts';
 import { BarChart3, Trophy, Swords, User, Medal, ChevronDown, ChevronUp, Info, Crown, Bot, Users, Plus, X, ArrowLeft } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../firebase';
-import { GameMode, Tournament } from '../types';
-import { botStatsToSortedRecords } from '../utils/botStats';
-import { checkX01Bust } from '../utils/scoring';
-import { getStandingPlace } from '../utils/leagueStandings';
-import { monthlyWlForYear, sumModeWl } from '../utils/wlByMonth';
+import { db } from '../../firebase';
+import { GameMode, Tournament } from '../../types';
+import { botStatsToSortedRecords } from '../../utils/botStats';
+import { checkX01Bust } from '../../utils/scoring';
+import { getStandingPlace } from '../../utils/leagueStandings';
+import { monthlyWlForYear, sumModeWl } from '../../utils/wlByMonth';
 import {
   summarizeTournamentResults,
   tournamentResultSeries,
   uniqueLabelsForSeries,
-} from '../utils/tournamentResults';
+} from '../../utils/tournamentResults';
 import {
   fetchH2hDoc,
   H2hDoc,
   H2H_RECENT_LIMIT,
   sharedTournamentPlacements,
   winsForPlayer,
-} from '../utils/h2h';
+} from '../../utils/h2h';
 import {
   sessionPairRowsFromAgg,
   sessionPlayerRow,
-} from '../utils/sessionStats';
-import { fetchUserProfilesByIds, friendIdsKey } from '../utils/userProfiles';
-import { Button } from './Button';
+} from '../../utils/sessionStats';
+import { fetchUserProfilesByIds, friendIdsKey } from '../../utils/userProfiles';
+import { Button } from '../ui/Button';
 
 export type StatsTab = 'overview' | 'h2h' | 'tournaments' | 'sessions';
 

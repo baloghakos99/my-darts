@@ -1,19 +1,19 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { useGame } from '../context/GameContext'; // Note: addPlayer/deletePlayer are no longer used here
-import { useAuth } from '../context/AuthContext';
-import { GameMode, CheckoutMode, CricketMode, TournamentFormat, BOT_AVG_BANDS, isBotPlayerId } from '../types';
-import { createBotPlayer } from '../utils/botPlay';
+import { useGame } from '../../context/GameContext'; // Note: addPlayer/deletePlayer are no longer used here
+import { useAuth } from '../../context/AuthContext';
+import { GameMode, CheckoutMode, CricketMode, TournamentFormat, BOT_AVG_BANDS, isBotPlayerId } from '../../types';
+import { createBotPlayer } from '../../utils/botPlay';
 import {
   CUP_SEEDING_RECENT_MATCHES,
   getRecentWinStats,
   groupLetterForSeedIndex,
   rankPlayersByRecentWinRate,
-} from '../utils/playerRanking';
-import { Button } from './Button';
+} from '../../utils/playerRanking';
+import { Button } from '../ui/Button';
 import { Users, Trophy, Plus, Trash2, Medal, Target, Zap, Scale, UserPlus, X, GripVertical, Crown, Bot } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
-import { fetchUserProfilesByIds, friendIdsKey } from '../utils/userProfiles';
+import { fetchUserProfilesByIds, friendIdsKey } from '../../utils/userProfiles';
 
 export const SetupScreen: React.FC = () => {
   const { userProfile } = useAuth();

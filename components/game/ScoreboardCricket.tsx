@@ -1,6 +1,6 @@
 import React from 'react';
-import { PlayerScore } from '../types';
-import { CRICKET_NUMBERS } from '../utils/scoring';
+import { PlayerScore } from '../../types';
+import { CRICKET_NUMBERS } from '../../utils/scoring';
 
 export const ScoreboardCricket: React.FC<{ players: PlayerScore[]; activeIndex: number; playerProfiles: any[] }> = ({ players, activeIndex, playerProfiles }) => {
     return (

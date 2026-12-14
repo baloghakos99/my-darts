@@ -1,19 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Undo2, SkipForward, Ban, SkipBack, Delete } from 'lucide-react';
 import { ScoreboardX01 } from './ScoreboardX01';
-import { GameMode, isBotPlayerId } from '../types';
-import { Button } from './Button';
-import { checkX01Bust } from '../utils/scoring';
-import { useGame } from '../context/GameContext';
+import { GameMode, isBotPlayerId } from '../../types';
+import { Button } from '../ui/Button';
+import { checkX01Bust } from '../../utils/scoring';
+import { useGame } from '../../context/GameContext';
 import { MatchFinishedScreen } from './MatchFinishedScreen';
 import { GameHeader } from './GameHeader';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../../context/AuthContext';
 import { CheckoutSuggestion } from './CheckoutSuggestion';
 import { WinnerOnlyMatchPicker } from './WinnerOnlyMatchPicker';
 
 type GameViewMode = 'all-in-one' | 'tabs' | 'per-turn';
 
-export const GameScreen3: React.FC = () => {
+export const GameScreenX01PerTurn: React.FC = () => {
   const { activeMatch, matchPlayerProfiles, addHit, nextPlayer, undoLastHit, rewindToPreviousTurn, endMatch, restartGame, quitGame, rotatePlayerOrder, selectWinnerOnly, playBotTurn } = useGame();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');

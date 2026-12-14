@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import { GameMode, Match } from '../types';
-import checkoutVariations from './checkout-variations.json';
+import { GameMode, Match } from '../../types';
+import checkoutVariations from '../../data/checkout-variations.json';
 
 interface CheckoutSuggestionProps {
   activeMatch: Match | null;

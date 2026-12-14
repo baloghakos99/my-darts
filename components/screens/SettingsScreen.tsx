@@ -1,10 +1,10 @@
 import React from 'react';
-import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
-import { Button } from './Button';
+import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
+import { Button } from '../ui/Button';
 import { Moon, Sun, Shield } from 'lucide-react';
 // import { Flame } from 'lucide-react';
-// import { recalculateAllWinStreaks } from '../utils/winStreak';
+// import { recalculateAllWinStreaks } from '../../utils/winStreak';
 
 type GameViewMode = 'all-in-one' | 'tabs' | 'per-turn';
 

@@ -5,30 +5,31 @@ This file contains focused, actionable information to help an AI agent be produc
 
 **Architecture & Big Picture**
 - **UI**: React + Vite single-page app. Entry point: `index.tsx` → `App.tsx` which wraps the app with `GameProvider` from `context/GameContext.tsx`.
-- **State**: Global game logic and persistence live in `context/GameContext.tsx`. UI components read/write via `useGame()` (e.g. `components/GameScreen.tsx`, `SetupScreen.tsx`).
-- **Data flow**: `GameContext` keeps live `players`, `matchHistory`, and `tournamentHistory` from Firestore via `onSnapshot`. Active, in-progress matches are kept in local React state and mirrored to `localStorage` under `darts_active_match` / `darts_active_tournament`.
-- **Scoring/Rules**: Core game rules are implemented in `utils/scoring.ts`. Key functions: `checkX01Bust`, `calculateX01Remaining`, `processCricketHit`. Use these for any logic touching scores.
+- **State**: Global game logic and persistence live in `context/GameContext.tsx`. UI reads/writes via `useGame()` (e.g. `components/game/GameScreenX01*.tsx`, `components/screens/SetupScreen.tsx`).
+- **Layout**: `components/screens/` (app screens), `components/game/` (live match UI), `components/ui/` (shared primitives), `utils/` (domain), `data/` (static JSON), `lib/` (helpers).
+- **Data flow**: Histories load on demand via `ensureHistoriesLoaded`. Active matches/tournaments/sessions stay in React state and localStorage (`darts_active_*`). Prefer aggregate docs (`h2h`, `wlByMonth`, session `playerStats`) over full collection scans.
+- **Scoring/Rules**: Core game rules are in `utils/scoring.ts`. Key functions: `checkX01Bust`, `calculateX01Remaining`, `processCricketHit`.
 
 **Key files & responsibilities**
-- `context/GameContext.tsx`: single source of truth for starting matches/tournaments, advancing turns, saving matches to Firestore, and updating player statistics.
-- `utils/scoring.ts`: contains X01 and Cricket logic and constants (`CRICKET_NUMBERS`). Bulls are encoded as `value: 25` with `multiplier: 2` for DB (50).
-- `components/GameScreen.tsx`: input keypad, display logic, visual state for busts/turn-complete, and final match view.
-- `types.ts`: canonical types and `GameMode` enum values (`'301'`, `'501'`, `'Cricket'`) and other domain types. Refer to it for exact field names.
-- `firebase.ts`: Firebase initialisation (used by `GameContext`); Firestore collections used: `players`, `matches`, `tournaments`.
+- `context/GameContext.tsx`: start matches/tournaments/sessions, turns, save matches, update aggregates.
+- `utils/scoring.ts`: X01 and Cricket logic (`CRICKET_NUMBERS`). Bulls: `value: 25`, `multiplier: 2` for DB (50).
+- `components/game/GameScreenX01Tabs.tsx` / `GameScreenX01AllInOne.tsx` / `GameScreenX01PerTurn.tsx`: X01 input modes from user settings; `GameScreenCricket.tsx` for Cricket.
+- `types.ts`: canonical types and `GameMode` values.
+- `firebase.ts`: Firebase init; collections: `users`, `matches`, `tournaments`, `sessions`, `h2h`.
 
 **Developer workflows / commands**
 - Install: `npm install` (root).
-- Dev server: `npm run dev` (Vite). Build and preview: `npm run build` / `npm run preview`.
-- There are no unit tests configured in the repo; use the browser to exercise gameplay flows.
+- Dev server: `npm run dev`. Build / preview: `npm run build` / `npm run preview`.
+- Tests: `npm test` (Vitest, `utils/**/*.test.ts`).
 
 **Project-specific conventions & patterns**
 - Active matches are local-first: `activeMatch` is kept in React state and persisted to `localStorage` until the match is finished, then the final `MatchSummary` is written to Firestore (`matches` collection).
 - Firestore operations use `addDoc`, `updateDoc`, `deleteDoc` and real-time listeners (`onSnapshot`). When modifying remote data, mirror the same shapes stored in `types.ts`.
 - Undo/replay semantics: `Match.turnStartPlayers` is a snapshot used when computing bust/undo. When you change turn logic, update snapshots consistently.
-- UI disables inputs when `currentTurnHits.length >= 3` or a bust is detected (see `GameScreen.tsx` for the exact checks).
+- UI disables inputs when `currentTurnHits.length >= 3` or a bust is detected (see `components/game/GameScreenX01*.tsx`).
 
 **Integration points & gotchas**
-- Firebase: `GameContext` assumes a configured Firestore `db` export from `firebase.ts`. Collections used: `players`, `matches`, `tournaments`.
+- Firebase: `GameContext` assumes a configured Firestore `db` export from `firebase.ts`. Collections: `users`, `matches`, `tournaments`, `sessions`, `h2h`.
 - Local vs remote data: importing data via `importData()` is intentionally disabled to avoid overwriting Firestore — do not add automated imports that write to collections unless the intent is explicit.
 - Scoring nuance: For Double-out rules (`checkoutMode === 'Double'`), `checkX01Bust` expects the last hit to have `multiplier === 2` to allow a 0 finish (Bull counts as double because stored as `value:25, multiplier:2`).
 
