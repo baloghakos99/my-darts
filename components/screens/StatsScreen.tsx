@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList, LineChart, Line, CartesianGrid, ReferenceLine, ReferenceArea } from 'recharts';
 import { BarChart3, Trophy, Swords, User, Medal, ChevronDown, ChevronUp, Info, Crown, Bot, Users, Plus, X, ArrowLeft } from 'lucide-react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, increment, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { GameMode, Tournament } from '../../types';
 import { botStatsToSortedRecords } from '../../utils/botStats';
@@ -104,6 +104,8 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
   const [showCricketCharts, setShowCricketCharts] = useState(false);
   const [showBotStats, setShowBotStats] = useState(false);
   const [pubCounterTournamentsOnly, setPubCounterTournamentsOnly] = useState(false);
+  const [confirmAdd180Open, setConfirmAdd180Open] = useState(false);
+  const [adding180, setAdding180] = useState(false);
   const [tournamentYearFilter, setTournamentYearFilter] = useState<'all' | number>(() => new Date().getFullYear());
   const [x01TableSort, setX01TableSort] = useState<{ key: 'all' | number; dir: 'desc' | 'asc' }>({
     key: 'all',
@@ -731,7 +733,6 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                 {/* Single-value record cards */}
                 <div className="grid grid-cols-2 gap-3">
                     {[
-                        { label: 'Highest Throw', value: currentUser.allTimeHighestThrow },
                         { label: 'Highest Checkout', value: currentUser.allTimeHighestCheckout },
                         { label: 'Current Streak', value: currentUser.currentWinStreak },
                         { label: 'Best Streak', value: currentUser.bestWinStreak },
@@ -741,6 +742,23 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                             <div className="text-xl md:text-2xl font-bold font-mono text-green-600">{value ?? '—'}</div>
                         </div>
                     ))}
+                    <div className="bg-slate-50 dark:bg-slate-800 rounded-lg p-4 flex items-center justify-between gap-3">
+                        <div>
+                            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">180s</div>
+                            <div className="text-xl md:text-2xl font-bold font-mono text-green-600">
+                                {typeof currentUser.counter180 === 'number' ? currentUser.counter180 : 0}
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setConfirmAdd180Open(true)}
+                            className="w-10 h-10 shrink-0 rounded-full bg-green-600 text-white flex items-center justify-center hover:bg-green-700 transition-colors"
+                            title="Add a 180"
+                            aria-label="Add a 180"
+                        >
+                            <Plus size={20} />
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1783,7 +1801,6 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                           ))}
                           {/* Single-value records */}
                           {[
-                              { label: 'Highest Throw', p1v: p1?.allTimeHighestThrow, p2v: p2?.allTimeHighestThrow },
                               { label: 'Highest Checkout', p1v: p1?.allTimeHighestCheckout, p2v: p2?.allTimeHighestCheckout },
                               { label: 'Best Streak', p1v: p1?.bestWinStreak, p2v: p2?.bestWinStreak },
                               { label: 'Current Streak', p1v: p1?.currentWinStreak, p2v: p2?.currentWinStreak },
@@ -3275,6 +3292,45 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
       {activeTab === 'h2h' && renderHeadToHead()}
       {activeTab === 'tournaments' && renderTournaments()}
       {activeTab === 'sessions' && renderSessions()}
+
+      {confirmAdd180Open && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-lg p-6 w-full max-w-sm space-y-4">
+            <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100">180</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Are you sure you threw a 180?
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setConfirmAdd180Open(false)}
+                disabled={adding180}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={async () => {
+                  if (!userProfile?.id || adding180) return;
+                  setAdding180(true);
+                  try {
+                    await updateDoc(doc(db, 'users', userProfile.id), {
+                      counter180: increment(1),
+                    });
+                    setConfirmAdd180Open(false);
+                  } catch (err) {
+                    console.error('Failed to increment 180s:', err);
+                  } finally {
+                    setAdding180(false);
+                  }
+                }}
+                disabled={adding180}
+              >
+                {adding180 ? 'Saving…' : 'Yes'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

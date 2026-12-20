@@ -327,10 +327,16 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
 
             <div className="grid grid-cols-2 gap-3">
               {[
-                { label: 'Highest Throw', value: friendProfile?.allTimeHighestThrow },
                 { label: 'Highest Checkout', value: friendProfile?.allTimeHighestCheckout },
                 { label: 'Current Streak', value: friendProfile?.currentWinStreak },
                 { label: 'Best Streak', value: friendProfile?.bestWinStreak },
+                {
+                  label: '180s',
+                  value:
+                    typeof friendProfile?.counter180 === 'number'
+                      ? friendProfile.counter180
+                      : 0,
+                },
               ].map(({ label, value }) => (
                 <div key={label} className="bg-slate-50 dark:bg-slate-800 rounded-lg p-4">
                   <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 whitespace-nowrap">
