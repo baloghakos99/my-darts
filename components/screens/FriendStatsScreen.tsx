@@ -27,6 +27,7 @@ import {
   uniqueLabelsForSeries,
 } from '../../utils/tournamentResults';
 import { fetchUserProfilesByIds, friendIdsKey } from '../../utils/userProfiles';
+import { count180s } from '../../utils/throws180';
 import { fetchH2hDoc, H2hDoc, winsForPlayer } from '../../utils/h2h';
 
 interface FriendStatsScreenProps {
@@ -332,10 +333,7 @@ export const FriendStatsScreen: React.FC<FriendStatsScreenProps> = ({
                 { label: 'Best Streak', value: friendProfile?.bestWinStreak },
                 {
                   label: '180s',
-                  value:
-                    typeof friendProfile?.counter180 === 'number'
-                      ? friendProfile.counter180
-                      : 0,
+                  value: count180s(friendProfile),
                 },
               ].map(({ label, value }) => (
                 <div key={label} className="bg-slate-50 dark:bg-slate-800 rounded-lg p-4">

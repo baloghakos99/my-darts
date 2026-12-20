@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList, LineChart, Line, CartesianGrid, ReferenceLine, ReferenceArea } from 'recharts';
 import { BarChart3, Trophy, Swords, User, Medal, ChevronDown, ChevronUp, Info, Crown, Bot, Users, Plus, X, ArrowLeft } from 'lucide-react';
-import { doc, getDoc, increment, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { GameMode, Tournament } from '../../types';
 import { botStatsToSortedRecords } from '../../utils/botStats';
@@ -29,6 +29,7 @@ import {
   sessionPlayerRow,
 } from '../../utils/sessionStats';
 import { fetchUserProfilesByIds, friendIdsKey } from '../../utils/userProfiles';
+import { appendThrows180, count180s, existingThrows180 } from '../../utils/throws180';
 import { Button } from '../ui/Button';
 
 export type StatsTab = 'overview' | 'h2h' | 'tournaments' | 'sessions';
@@ -650,7 +651,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
       .map((u) => ({
         id: u.id,
         name: u.username || u.email,
-        counter180: typeof u.counter180 === 'number' ? u.counter180 : 0,
+        counter180: count180s(u),
       }))
       .filter((p) => p.counter180 >= 1)
       .sort((a, b) => {
@@ -746,7 +747,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                         <div>
                             <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">180s</div>
                             <div className="text-xl md:text-2xl font-bold font-mono text-green-600">
-                                {typeof currentUser.counter180 === 'number' ? currentUser.counter180 : 0}
+                                {count180s(currentUser)}
                             </div>
                         </div>
                         <button
@@ -3313,8 +3314,10 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
                   if (!userProfile?.id || adding180) return;
                   setAdding180(true);
                   try {
+                    const at = new Date().toISOString();
                     await updateDoc(doc(db, 'users', userProfile.id), {
-                      counter180: increment(1),
+                      throws180: appendThrows180(existingThrows180(userProfile), [at]),
+                      counter180: count180s(userProfile) + 1,
                     });
                     setConfirmAdd180Open(false);
                   } catch (err) {

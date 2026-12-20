@@ -13,6 +13,7 @@ import {
   yesterdayLocalYmd,
 } from '../../utils/sessionStats';
 import { recalculateAllBotStats } from '../../utils/botStats';
+import { backfillThrows180ForAllUsers } from '../../utils/throws180';
 import { fetchUserProfilesByIds, friendIdsKey } from '../../utils/userProfiles';
 
 type FriendProfile = {
@@ -42,6 +43,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ setView }) => {
   const [backfillingH2h, setBackfillingH2h] = useState(false);
   const [backfillingSessions, setBackfillingSessions] = useState(false);
   const [backfillingBots, setBackfillingBots] = useState(false);
+  const [backfillingThrows180, setBackfillingThrows180] = useState(false);
   const [creatingRetroSession, setCreatingRetroSession] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +54,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ setView }) => {
     backfillingH2h ||
     backfillingSessions ||
     backfillingBots ||
+    backfillingThrows180 ||
     creatingRetroSession;
 
   const myActiveFriendIdsKey = friendIdsKey(userProfile?.friends, 'active');
@@ -338,6 +341,41 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ setView }) => {
     }
   };
 
+  const handleBackfillThrows180 = async () => {
+    if (backfillingThrows180) return;
+    if (
+      !window.confirm(
+        'Pad throws180 on every user so historical counter180 values get a timestamp (current time)? Safe to re-run; existing dated entries are kept.'
+      )
+    ) {
+      return;
+    }
+    setBackfillingThrows180(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const {
+        usersUpdated,
+        usersFailed,
+        usersScanned,
+        entriesAdded,
+        failedUserIds,
+      } = await backfillThrows180ForAllUsers();
+      const failHint =
+        usersFailed > 0
+          ? ` ${usersFailed} failed. Publish updated firestore.rules if needed. Failed ids: ${failedUserIds.slice(0, 5).join(', ')}${failedUserIds.length > 5 ? '…' : ''}`
+          : '';
+      setMessage(
+        `throws180 backfilled for ${usersUpdated} of ${usersScanned} user${usersScanned === 1 ? '' : 's'} (${entriesAdded} timestamp${entriesAdded === 1 ? '' : 's'} added).${failHint}`
+      );
+    } catch (e: any) {
+      console.error(e);
+      setError(e?.message || 'Failed to backfill throws180.');
+    } finally {
+      setBackfillingThrows180(false);
+    }
+  };
+
   const handleCreateYesterdaySession = async () => {
     if (creatingRetroSession || !user?.uid) return;
     const ymd = yesterdayLocalYmd();
@@ -459,6 +497,19 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ setView }) => {
               className="w-full sm:w-auto"
             >
               {backfillingBots ? 'Rebuilding…' : 'Rebuild botStats from matches'}
+            </Button>
+          </div>
+          <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Backfill `throws180` on each user so historical `counter180` values get a timestamp. Uses the current time for missing entries; already dated 180s are kept.
+            </p>
+            <Button
+              variant="outline"
+              onClick={handleBackfillThrows180}
+              disabled={anyBackfillRunning}
+              className="w-full sm:w-auto"
+            >
+              {backfillingThrows180 ? 'Backfilling…' : 'Backfill throws180 timestamps'}
             </Button>
           </div>
           <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">

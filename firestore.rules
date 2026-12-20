@@ -104,7 +104,7 @@ service cloud.firestore {
     // One-shot admin migrations / live aggregate writes.
     function onlyStatsMigrationFieldsChanged() {
       return request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['wlByMonth', 'tournamentResults', 'botStats']);
+        .hasOnly(['wlByMonth', 'tournamentResults', 'botStats', 'throws180', 'counter180']);
     }
 
     function onlyAggregatedStatsFieldsChanged() {

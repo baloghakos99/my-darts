@@ -32,6 +32,10 @@ export interface Player {
   // All-time records
   allTimeHighestThrow?: number;    // best single-visit score (all modes)
   allTimeHighestCheckout?: number; // highest winning turn score (X01 only)
+  /** Lifetime 180 count (kept in sync with throws180; also covers pre-array history). */
+  counter180?: number;
+  /** ISO timestamps of recorded 180s. */
+  throws180?: string[];
 
   // Win streaks (1v1 X01 / winner-only; Cricket excluded)
   bestWinStreak?: number;

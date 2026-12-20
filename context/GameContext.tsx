@@ -27,6 +27,12 @@ import { computeX01TurnAverages, getTurnScore } from '../utils/x01Averages';
 import { generateNextKnockoutRoundIfNeeded } from '../utils/knockoutBracket';
 import { getBotAvgBand, isBotPlayerId } from '../types';
 import { fetchUserProfilesByIds } from '../utils/userProfiles';
+import {
+  appendThrows180,
+  count180s,
+  existingThrows180,
+  isoFromHitTimestamp,
+} from '../utils/throws180';
 
 // Firebase Imports
 import { db } from '../firebase';
@@ -1641,10 +1647,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
     // Firestore doc (users/{uid}) when the match ends.
     const achievementCountsByPlayerId: Record<
       string,
-      { counter180: number; counter280: number }
+      { throws180: string[]; counter280: number }
     > = Object.fromEntries(
-      activeMatch.players.map((p) => [p.playerId, { counter180: 0, counter280: 0 }])
+      activeMatch.players.map((p) => [p.playerId, { throws180: [] as string[], counter280: 0 }])
     );
+    const matchFallbackIso = activeMatch.date || new Date().toISOString();
 
     const checkoutMode: CheckoutMode = activeMatch.checkoutMode ?? 'Any';
     const cricketMode: CricketMode = activeMatch.cricketMode ?? 'Standard';
@@ -1665,10 +1672,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         cricketMode
       );
 
-      // 180 counter: only count non-bust visits (bust from e.g. 150 + 180 must not count).
+      // 180s: only non-bust visits. Persist ISO timestamp (last dart, else match date).
       if (!bust && getTurnScore(turn) === 180) {
         const playerEntry = achievementCountsByPlayerId[turn.playerId];
-        if (playerEntry) playerEntry.counter180 += 1;
+        if (playerEntry) {
+          const lastHitTs = turn.hits?.[turn.hits.length - 1]?.timestamp;
+          playerEntry.throws180.push(isoFromHitTimestamp(lastHitTs, matchFallbackIso));
+        }
       }
     });
 
@@ -1828,7 +1838,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
         const userData = userSnap.data();
 
         const achievementCounts = achievementCountsByPlayerId[mp.playerId] ?? {
-          counter180: 0,
+          throws180: [] as string[],
           counter280: 0,
         };
 
@@ -1839,9 +1849,16 @@ export const GameProvider: React.FC<{ children: React.ReactNode, setView: (view:
 
         const updates: Record<string, any> = {
           allTimeHighestThrow: Math.max(userData.allTimeHighestThrow ?? 0, highestThrow),
-          counter180: (userData.counter180 ?? 0) + achievementCounts.counter180,
           counter280: (userData.counter280 ?? 0) + achievementCounts.counter280,
         };
+
+        if (achievementCounts.throws180.length > 0) {
+          updates.throws180 = appendThrows180(
+            existingThrows180(userData),
+            achievementCounts.throws180
+          );
+          updates.counter180 = count180s(userData) + achievementCounts.throws180.length;
+        }
 
         if (streakEligible) {
           const prevBest = typeof userData.bestWinStreak === 'number' ? userData.bestWinStreak : 0;
